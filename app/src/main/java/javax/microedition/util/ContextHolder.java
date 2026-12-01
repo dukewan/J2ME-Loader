@@ -25,8 +25,6 @@ import android.os.Vibrator;
 import android.view.Display;
 import android.view.WindowManager;
 
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -46,7 +44,6 @@ import javax.microedition.shell.AppClassLoader;
 import javax.microedition.shell.MicroActivity;
 
 import ru.playsoftware.j2meloader.BuildConfig;
-import ru.playsoftware.j2meloader.EmulatorApplication;
 import ru.playsoftware.j2meloader.config.Config;
 
 public class ContextHolder {
@@ -57,8 +54,15 @@ public class ContextHolder {
 	private static final ArrayList<ActivityResultListener> resultListeners = new ArrayList<>();
 	private static boolean vibrationEnabled;
 
+	private static Context appContext;
+
+	/** 游典: the host process's application context, set before anything else runs. */
+	public static void setAppContext(Context context) {
+		appContext = context.getApplicationContext();
+	}
+
 	public static Context getAppContext() {
-		return EmulatorApplication.getInstance();
+		return appContext;
 	}
 
 	public static VirtualKeyboard getVk() {
@@ -145,8 +149,8 @@ public class ContextHolder {
 		if (context == null) {
 			return false;
 		}
-		if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
-			ActivityCompat.requestPermissions(context, new String[]{permission}, 0);
+		if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+			context.getHost().requestPermissions(new String[]{permission}, 0);
 			return false;
 		} else {
 			return true;
@@ -159,7 +163,7 @@ public class ContextHolder {
 			return false;
 		}
 		if (!hasPermissions(context, permissions)) {
-			ActivityCompat.requestPermissions(context, permissions, 0);
+			context.getHost().requestPermissions(permissions, 0);
 			return false;
 		} else {
 			return true;
@@ -169,13 +173,13 @@ public class ContextHolder {
 	public static void startActivityForResult(Intent intent, int requestCode) {
 		MicroActivity context = currentActivity.get();
 		context.setPauseSuppressed(true);
-		context.startActivityForResult(intent, requestCode);
+		context.getHost().startActivityForResult(intent, requestCode);
 	}
 
 	private static boolean hasPermissions(Context context, String... permissions) {
 		if (context != null && permissions != null) {
 			for (String permission : permissions) {
-				if (ActivityCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
+				if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
 					return false;
 				}
 			}
@@ -187,7 +191,8 @@ public class ContextHolder {
 		StringBuilder sb = new StringBuilder();
 
 		//noinspection CharsetObjectCanBeUsed
-		try (InputStream is = getAppContext().getAssets().open(fileName);
+		// 游典: the runtime's assets travel inside its jar, as Java resources (no Android assets).
+		try (InputStream is = Objects.requireNonNull(ContextHolder.class.getClassLoader().getResourceAsStream("assets/" + fileName), fileName);
 			 BufferedReader br = new BufferedReader(new InputStreamReader(is, Charset.forName("UTF-8")))) {
 			String str;
 			while ((str = br.readLine()) != null) {

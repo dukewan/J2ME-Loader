@@ -22,7 +22,7 @@ import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
 
-import androidx.appcompat.widget.AppCompatSeekBar;
+import android.widget.SeekBar;
 
 import javax.microedition.lcdui.event.SimpleEvent;
 import javax.microedition.util.ContextHolder;
@@ -102,7 +102,7 @@ public class Gauge extends Item {
 		if (progressBar == null) {
 			Context activity = ContextHolder.getActivity();
 			if (interactive) {
-				progressBar = new AppCompatSeekBar(activity);
+				progressBar = new SeekBar(activity);
 				((SeekBar) progressBar).setOnSeekBarChangeListener(seekBarListener);
 			} else {
 				progressBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);

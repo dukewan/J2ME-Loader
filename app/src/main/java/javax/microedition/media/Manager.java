@@ -71,7 +71,7 @@ public class Manager {
 			return new RecordPlayer();
 		} else if ((locator.startsWith(CAPTURE_IMAGE_LOCATOR) || locator.startsWith(CAPTURE_VIDEO_LOCATOR)) &&
 				ContextHolder.requestPermission(Manifest.permission.CAMERA)) {
-			return new CameraPlayer();
+			throw new MediaException("游典: no camera");
 		} else {
 			return new BasePlayer();
 		}

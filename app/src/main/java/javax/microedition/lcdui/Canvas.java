@@ -47,7 +47,6 @@ import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -74,8 +73,6 @@ import javax.microedition.lcdui.overlay.OverlayView;
 import javax.microedition.shell.MicroActivity;
 import javax.microedition.util.ContextHolder;
 
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.config.ShaderInfo;
 
@@ -370,26 +367,12 @@ public abstract class Canvas extends Displayable {
 		}
 	}
 
-	public Single<Bitmap> getScreenShot() {
-		if (renderer != null && !screenshotRawMode) {
-			return renderer.takeScreenShot();
+	/** 游典: the game's own picture at its own size (J2ME Loader's screenshot, without RxJava). */
+	public Bitmap getScreenShot() {
+		synchronized (bufferLock) {
+			return Bitmap.createBitmap(offscreenCopy.getBitmap(), 0, 0,
+					offscreenCopy.getWidth(), offscreenCopy.getHeight());
 		}
-		return Single.create(emitter -> {
-			Bitmap bitmap;
-			if (screenshotRawMode) {
-				synchronized (bufferLock) {
-					bitmap = Bitmap.createBitmap(offscreenCopy.getBitmap(), 0, 0,
-							offscreenCopy.getWidth(), offscreenCopy.getHeight());
-				}
-			} else {
-				bitmap = Bitmap.createBitmap(onWidth, onHeight, Bitmap.Config.ARGB_8888);
-				canvasWrapper.bind(new android.graphics.Canvas(bitmap));
-				synchronized (bufferLock) {
-					canvasWrapper.drawImage(offscreenCopy, new RectF(0, 0, onWidth, onHeight));
-				}
-			}
-			emitter.onSuccess(bitmap);
-		});
 	}
 
 	private boolean checkSizeChanged() {
@@ -936,34 +919,6 @@ public abstract class Canvas extends Displayable {
 			mView.onResume();
 		}
 
-		private Single<Bitmap> takeScreenShot() {
-			return Single.<int[]>create(emitter -> {
-						IntBuffer buf = IntBuffer.allocate(onWidth * onHeight * 4);
-						mView.requestRender();
-						mView.queueEvent(() -> {
-							try {
-								glReadPixels(displayWidth - onWidth - onX, displayHeight - onHeight - onY, onWidth, onHeight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-								int error = glGetError();
-								if (error != GL_NO_ERROR) {
-									emitter.onError(new RuntimeException(GLU.gluErrorString(error)));
-								} else {
-									emitter.onSuccess(buf.array());
-								}
-							} catch (Throwable e) {
-								emitter.onError(e);
-							}
-						});
-					}).timeout(3, TimeUnit.SECONDS)
-					.subscribeOn(Schedulers.computation())
-					.observeOn(Schedulers.computation())
-					.map(pixels -> {
-						for (int i = 0, len = pixels.length; i < len; i++) {
-							int p = pixels[i];
-							pixels[i] = (p & 0xff00ff00) | ((p & 0xff0000) >> 16) | ((p & 0xff) << 16);
-						}
-						return Bitmap.createBitmap(pixels, onWidth * (onHeight - 1), -onWidth, onWidth, onHeight, Bitmap.Config.ARGB_8888);
-					});
-		}
 	}
 
 	private class PaintEvent extends Event implements EventFilter {
@@ -1346,8 +1301,8 @@ public abstract class Canvas extends Displayable {
 			this.overlayView = activity.binding.overlayView;
 			DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
 			padding = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 5, metrics);
-			textColor = ContextCompat.getColor(activity, R.color.accent);
-			bgColor = ContextCompat.getColor(activity, R.color.background);
+			textColor = R.color.accent;
+			bgColor = R.color.background;
 			notifyChanged();
 		}
 
@@ -1377,7 +1332,7 @@ public abstract class Canvas extends Displayable {
 						rightLabel = commands.get(0).getAndroidLabel();
 						break;
 					default:
-						leftLabel = overlayView.getResources().getString(R.string.cmd_menu);
+						leftLabel = R.string.cmd_menu;
 						rightLabel = commands.get(0).getAndroidLabel();
 				}
 			}

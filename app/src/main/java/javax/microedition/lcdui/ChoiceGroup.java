@@ -24,7 +24,7 @@ import android.widget.AdapterView;
 import android.widget.ListAdapter;
 import android.widget.SpinnerAdapter;
 
-import androidx.appcompat.widget.AppCompatSpinner;
+import android.widget.Spinner;
 
 import java.util.ArrayList;
 
@@ -362,7 +362,7 @@ public class ChoiceGroup extends Item implements Choice {
 			}
 			case POPUP -> {
 				if (view == null) {
-					AppCompatSpinner spinner = new AppCompatSpinner(context);
+					Spinner spinner = new Spinner(context);
 					view = spinner;
 					spinner.setAdapter((SpinnerAdapter) adapter);
 

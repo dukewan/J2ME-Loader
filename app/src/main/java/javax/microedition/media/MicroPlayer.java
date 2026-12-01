@@ -29,7 +29,6 @@ import javax.microedition.media.protocol.DataSource;
 import javax.microedition.media.tone.MidiToneConstants;
 import javax.microedition.media.tone.ToneSequence;
 
-import kotlin.io.FilesKt;
 import ru.woesss.j2me.mmapi.FileCacheDataSource;
 import ru.woesss.j2me.mmapi.protocol.device.DeviceMetaData;
 
@@ -138,7 +137,7 @@ public class MicroPlayer extends BasePlayer implements MediaPlayer.OnCompletionL
 			tone.process();
 			byte[] data = tone.getByteArray();
 			String locator = source.getLocator();
-			FilesKt.writeBytes(new File(locator), data);
+			try (java.io.FileOutputStream fos = new java.io.FileOutputStream(new File(locator))) { fos.write(data); }
 		} catch (Exception e) {
 			Log.e(TAG, "setSequence: ", e);
 			throw new IllegalArgumentException(e);

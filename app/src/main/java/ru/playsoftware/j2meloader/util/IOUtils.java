@@ -21,15 +21,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-import kotlin.io.ByteStreamsKt;
-import kotlin.io.ConstantsKt;
 
 public class IOUtils {
 	public static byte[] toByteArray(InputStream stream) throws IOException {
-		return ByteStreamsKt.readBytes(stream);
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(Math.max(8192, stream.available()));
+		copy(stream, out);
+		return out.toByteArray();
 	}
 
 	public static void copy(InputStream input, OutputStream output) throws IOException {
-		ByteStreamsKt.copyTo(input, output, ConstantsKt.DEFAULT_BUFFER_SIZE);
+		byte[] buf = new byte[8192];
+		int n;
+		while ((n = input.read(buf)) != -1) output.write(buf, 0, n);
 	}
 }

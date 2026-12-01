@@ -24,7 +24,6 @@ import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
-import androidx.collection.SparseArrayCompat;
 
 import ru.playsoftware.j2meloader.config.ProfileModel;
 
@@ -84,7 +83,7 @@ public class KeyMapper {
 	private static final int NOKIA_E62_KEY_STAR = 117;
 	private static final int NOKIA_E62_KEY_POUND = 106;
 
-	private static final SparseArrayCompat<String> keyCodeToKeyName = new SparseArrayCompat<>();
+	private static final android.util.SparseArray<String> keyCodeToKeyName = new android.util.SparseArray<>();
 	private static final SparseIntArray keyCodeToCustom = new SparseIntArray();
 	private static final SparseIntArray keyCodeToGameAction = new SparseIntArray();
 	private static final SparseIntArray gameActionToKeyCode = new SparseIntArray();

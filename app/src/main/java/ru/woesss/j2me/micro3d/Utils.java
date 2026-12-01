@@ -19,7 +19,6 @@ package ru.woesss.j2me.micro3d;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 
-import androidx.preference.PreferenceManager;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
@@ -96,7 +95,7 @@ public class Utils {
 
 	static {
 		MicroActivity microActivity = ContextHolder.getActivity();
-		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(microActivity);
+		SharedPreferences sp = microActivity.getSharedPreferences("j2me", 0);
 		if (sp.getBoolean("micro3d_using_message", false)) {
 			microActivity.toast(R.string.msg_mascot_capsule);
 		}

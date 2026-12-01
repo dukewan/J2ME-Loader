@@ -25,7 +25,7 @@ import android.view.ViewGroup.LayoutParams;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.widget.AppCompatTextView;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 
@@ -189,7 +189,7 @@ public abstract class Item implements View.OnCreateContextMenuListener {
 			layout = new LinearLayout(context);
 			layout.setOrientation(LinearLayout.VERTICAL);
 
-			labelview = new AppCompatTextView(context);
+			labelview = new TextView(context);
 			labelview.setTextAppearance(context, android.R.style.TextAppearance_Medium);
 			labelview.setText(label);
 

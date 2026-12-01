@@ -55,7 +55,7 @@ public class AppClassLoader extends DexClassLoader {
 	}
 
 	public static void setDataDir(File appDir) {
-		dataDir = appDir.getParentFile().getParent() + Config.MIDLET_DATA_DIR + appDir.getName();
+		dataDir = Config.getDataDir() + appDir.getName(); // 游典: saves where the host says
 	}
 
 	public static InputStream getResourceAsStream(Class<?> resClass, String resName) {

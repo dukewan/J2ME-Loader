@@ -51,7 +51,6 @@ import javax.microedition.io.file.ConnectionClosedException;
 import javax.microedition.io.file.FileConnection;
 import javax.microedition.util.ContextHolder;
 
-import androidx.core.content.FileProvider;
 
 import ru.playsoftware.j2meloader.config.Config;
 
@@ -267,9 +266,7 @@ public class FileSystemFileConnection implements FileConnection {
 	}
 
 	public Uri getURI() {
-		Context context = ContextHolder.getAppContext();
-		return FileProvider.getUriForFile(context,
-				context.getApplicationContext().getPackageName() + ".provider", file);
+		return Uri.fromFile(file); // 游典: no FileProvider in the host
 	}
 
 	@Override

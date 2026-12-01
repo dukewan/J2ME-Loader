@@ -269,12 +269,12 @@ public class Descriptor {
 		if (description != null) {
 			info.append(description).append("\n\n");
 		}
-		info.append(c.getText(R.string.midlet_name)).append(getName()).append('\n');
-		info.append(c.getText(R.string.midlet_vendor)).append(getVendor()).append('\n');
-		info.append(c.getText(R.string.midlet_version)).append(getVersion()).append('\n');
+		info.append(R.string.midlet_name.replace("%s", "")).append(getName()).append('\n');
+		info.append(R.string.midlet_vendor.replace("%s", "")).append(getVendor()).append('\n');
+		info.append(R.string.midlet_version.replace("%s", "")).append(getVersion()).append('\n');
 		String jarSize = getJarSize();
 		if (jarSize != null) {
-			info.append(c.getText(R.string.midlet_size)).append(getSizePretty(jarSize)).append('\n');
+			info.append(R.string.midlet_size.replace("%s", "")).append(getSizePretty(jarSize)).append('\n');
 		}
 		info.append('\n');
 		return info;

@@ -26,9 +26,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Build;
 
-import androidx.core.app.NotificationCompat;
-import androidx.core.app.NotificationManagerCompat;
-import androidx.core.graphics.drawable.IconCompat;
 
 import java.util.Hashtable;
 
@@ -43,7 +40,7 @@ public class SoftNotificationImpl extends SoftNotification {
 	final static int EVENT_DISMISS = 2;
 
 	@SuppressLint("StaticFieldLeak")
-	private static NotificationManagerCompat notificationmgr;
+	private static NotificationManager notificationmgr;
 	@SuppressLint("StaticFieldLeak")
 	private static MicroActivity activity;
 
@@ -62,7 +59,7 @@ public class SoftNotificationImpl extends SoftNotification {
 	static {
 		try {
 			activity = ContextHolder.getActivity();
-			notificationmgr = NotificationManagerCompat.from(activity);
+			notificationmgr = (NotificationManager) activity.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
 			instanceMap = new Hashtable<>();
 		} catch (Exception ignored) {
 		}
@@ -103,70 +100,9 @@ public class SoftNotificationImpl extends SoftNotification {
 		return id;
 	}
 
+	/** 游典: a game's notifications aren't shown (no receiver for them in the host). */
 	public void post() throws SoftNotificationException {
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-				!ContextHolder.requestPermission(Manifest.permission.POST_NOTIFICATIONS)) {
-			throw new SoftNotificationException();
-		}
-		try {
-			if (id == -1) id = ids++;
-			instanceMap.put(id, this);
-			String appName = activity.getAppName();
-			String channelId = appName.toLowerCase();
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-				NotificationChannel channel = notificationmgr.getNotificationChannel(channelId);
-				if (channel == null) {
-					int importance = NotificationManager.IMPORTANCE_DEFAULT;
-					channel = new NotificationChannel(channelId, appName, importance);
-					channel.setDescription("MIDlet");
-					notificationmgr.createNotificationChannel(channel);
-				}
-			}
-			NotificationCompat.Builder builder = new NotificationCompat.Builder(activity, channelId);
-			builder.setContentTitle(appName);
-			if (text != null) builder.setContentText(text);
-			if (groupText != null) {
-				builder.setGroup(groupText);
-			}
-			if (bitmap != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-				builder.setSmallIcon(IconCompat.createWithBitmap(bitmap));
-			} else {
-				builder.setSmallIcon(R.mipmap.ic_launcher);
-			}
-			builder.setPriority(NotificationCompat.PRIORITY_DEFAULT);
-			builder.setAutoCancel(true);
-
-			@SuppressLint("InlinedApi")
-			int pendingIntentFlags = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) ? PendingIntent.FLAG_IMMUTABLE : 0;
-
-			Intent selectIntent = new Intent(activity, NotificationBroadcastReceiver.class);
-			selectIntent.putExtra("id", id);
-			selectIntent.putExtra("event", EVENT_ACCEPT);
-
-			PendingIntent selectPendingIntent = PendingIntent.getBroadcast(activity,
-					(int) System.currentTimeMillis(), selectIntent, pendingIntentFlags);
-			builder.setContentIntent(selectPendingIntent);
-			builder.addAction(new NotificationCompat.Action.Builder(null,
-					softAction1 != null ? softAction2 : activity.getString(R.string.show),
-					selectPendingIntent)
-					.build());
-
-			Intent dismissIntent = new Intent(activity, NotificationBroadcastReceiver.class);
-			dismissIntent.putExtra("id", id);
-			dismissIntent.putExtra("event", EVENT_DISMISS);
-
-			PendingIntent dismissPendingIntent = PendingIntent.getBroadcast(activity,
-					(int) System.currentTimeMillis(), dismissIntent, pendingIntentFlags);
-			builder.addAction(new NotificationCompat.Action.Builder(null,
-					softAction2 != null ? softAction2 : activity.getString(R.string.dismiss),
-					dismissPendingIntent)
-					.build());
-
-			notification = builder.build();
-			notificationmgr.notify(id, notification);
-		} catch (Throwable e) {
-			throw new SoftNotificationException(e);
-		}
+		throw new SoftNotificationException("not supported");
 	}
 
 	public void remove() throws SoftNotificationException {

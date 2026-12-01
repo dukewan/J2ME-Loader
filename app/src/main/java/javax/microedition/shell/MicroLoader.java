@@ -28,10 +28,7 @@ import android.util.Log;
 import android.util.SparseIntArray;
 import android.view.KeyEvent;
 
-import androidx.core.content.ContextCompat;
 
-import org.acra.ACRA;
-import org.acra.ErrorReporter;
 
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -61,11 +58,6 @@ import javax.microedition.m3g.Graphics3D;
 import javax.microedition.midlet.MIDlet;
 import javax.microedition.util.ContextHolder;
 
-import io.reactivex.SingleObserver;
-import io.reactivex.android.schedulers.AndroidSchedulers;
-import io.reactivex.schedulers.Schedulers;
-import kotlin.io.ConstantsKt;
-import kotlin.io.FilesKt;
 import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.config.ProfileModel;
@@ -155,19 +147,6 @@ public class MicroLoader {
 			}
 		}
 		Map<String, String> attr = descriptor.getAttrs();
-		ErrorReporter errorReporter = ACRA.getErrorReporter();
-		String report = errorReporter.getCustomData(Constants.KEY_APPCENTER_ATTACHMENT);
-		StringBuilder sb = new StringBuilder();
-		if (report != null) {
-			sb.append(report).append("\n");
-		}
-		sb.append(Descriptor.MIDLET_NAME).append(": ").append(descriptor.getName()).append("\n");
-		sb.append(Descriptor.MIDLET_VENDOR).append(": ").append(descriptor.getVendor()).append("\n");
-		sb.append(Descriptor.MIDLET_VERSION).append(": ").append(descriptor.getVersion()).append("\n");
-		if (jarHash != null) {
-			sb.append("JAR_HASH_MD5").append(": ").append(jarHash);
-		}
-		errorReporter.putCustomData(Constants.KEY_APPCENTER_ATTACHMENT, sb.toString());
 		MIDlet.initProps(attr);
 		for (int i = 1; ; i++) {
 			String v = attr.get("MIDlet-" + i);
@@ -185,7 +164,7 @@ public class MicroLoader {
 			IllegalAccessException, NoSuchMethodException, InvocationTargetException, IOException {
 		if (BuildConfig.FULL_EMULATOR) {
 			File dexSource = new File(appDir, Config.MIDLET_DEX_FILE);
-			File codeCacheDir = ContextCompat.getCodeCacheDir(context);
+			File codeCacheDir = context.getCodeCacheDir();
 			File dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);
 			if (dexOptDir.exists()) {
 				FileUtils.clearDirectory(dexOptDir);
@@ -193,13 +172,13 @@ public class MicroLoader {
 				throw new IOException("Can't create directory: [" + dexOptDir + ']');
 			}
 			File dexCache = new File(dexOptDir, appDirName);
-			FilesKt.copyTo(dexSource, dexCache, true, ConstantsKt.DEFAULT_BUFFER_SIZE);
+			FileUtils.copyFileUsingChannel(dexSource, dexCache);
 			if (!dexCache.setReadOnly()) {
 				throw new IOException("Can't set readOnly flag for dex cache file");
 			}
 			dexSource = dexCache;
 			ClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),
-					dexOptDir.getAbsolutePath(), context.getClassLoader(), appDir);
+					dexOptDir.getAbsolutePath(), MicroLoader.class.getClassLoader(), appDir); // 游典: the runtime's loader, not the host app's
 			Log.i(TAG, "loadMIDletList main: " + mainClass + " from dex:" + dexSource.getPath());
 			//noinspection unchecked
 			Class<MIDlet> clazz = (Class<MIDlet>) loader.loadClass(mainClass);
@@ -299,30 +278,6 @@ public class MicroLoader {
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
-	}
-
-	void takeScreenshot(Canvas canvas, SingleObserver<String> observer) {
-		canvas.getScreenShot()
-				.subscribeOn(Schedulers.computation())
-				.observeOn(Schedulers.io())
-				.map(bitmap -> {
-					Calendar calendar = Calendar.getInstance();
-					Date now = calendar.getTime();
-					//noinspection SpellCheckingInspection
-					SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US);
-					String fileName = "Screenshot_" + simpleDateFormat.format(now) + ".png";
-					File screenshotDir = new File(Config.SCREENSHOTS_DIR);
-					File screenshotFile = new File(screenshotDir, fileName);
-					if (!screenshotDir.exists() && !screenshotDir.mkdirs()) {
-						throw new IOException("Can't create directory: " + screenshotDir);
-					}
-					try (BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(screenshotFile))) {
-						bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
-					}
-					return screenshotFile.getAbsolutePath();
-				})
-				.observeOn(AndroidSchedulers.mainThread())
-				.subscribe(observer);
 	}
 
 	public int getMenuKeyCode() {

@@ -25,8 +25,6 @@ import android.os.Build;
 import android.os.Bundle;
 
 import androidx.annotation.NonNull;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 
 import javax.microedition.util.ContextHolder;
 
@@ -212,8 +210,8 @@ public class LocationProviderImpl extends LocationProvider implements android.lo
     }
 
     protected static void requestLocationPermission() {
-        if (ContextCompat.checkSelfPermission(ContextHolder.getActivity(), Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(ContextHolder.getActivity(), new String[] {Manifest.permission.ACCESS_FINE_LOCATION}, 1);
+        if (ContextHolder.getActivity().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            ContextHolder.getActivity().getHost().requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION}, 1);
             try {
                 synchronized (LocationProviderImpl.permissionLock) {
                     permissionLock.wait();

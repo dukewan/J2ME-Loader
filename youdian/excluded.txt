@@ -1,0 +1,3 @@
+javax/microedition/media/CameraController.java
+javax/microedition/media/CameraPlayer.java
+javax/microedition/lcdui/VideoItem.java

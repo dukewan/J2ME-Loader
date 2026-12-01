@@ -26,7 +26,6 @@ import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
-import androidx.activity.result.contract.ActivityResultContract;
 import androidx.annotation.NonNull;
 
 import java.io.File;
@@ -40,7 +39,6 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.util.List;
 
-import kotlin.io.FilesKt;
 import ru.playsoftware.j2meloader.config.Config;
 
 public class FileUtils {
@@ -182,7 +180,7 @@ public class FileUtils {
 	}
 
 	public static byte[] getBytes(File file) throws IOException {
-		return FilesKt.readBytes(file);
+		return java.nio.file.Files.readAllBytes(file.toPath());
 	}
 
 	public static void clearDirectory(File dir) {
@@ -203,7 +201,7 @@ public class FileUtils {
 	public static String getText(String path) {
 		try {
 			//noinspection CharsetObjectCanBeUsed
-			return FilesKt.readText(new File(path), Charset.forName("UTF-8"));
+			return new String(java.nio.file.Files.readAllBytes(new File(path).toPath()), Charset.forName("UTF-8"));
 		} catch (Exception e) {
 			Log.e(TAG, "getText: " + path, e);
 		}
@@ -232,11 +230,4 @@ public class FileUtils {
 		return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Environment.isExternalStorageLegacy();
 	}
 
-	public static ActivityResultContract<String, List<Uri>> getFilePicker() {
-		if (isExternalStorageLegacy()) {
-			return new PickFileResultContract();
-		} else {
-			return new SAFFileResultContract();
-		}
-	}
 }

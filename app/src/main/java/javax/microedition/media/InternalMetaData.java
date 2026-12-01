@@ -21,7 +21,6 @@ package javax.microedition.media;
 import android.media.MediaMetadataRetriever;
 import android.util.Log;
 
-import androidx.collection.SparseArrayCompat;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,7 +32,7 @@ public class InternalMetaData implements MetaDataControl {
 	private static final String TAG = InternalMetaData.class.getSimpleName();
 
 	private static final ArrayList<Integer> androidMetaKeys = new ArrayList<>();
-	private static final SparseArrayCompat<String> androidMetaToMIDP = new SparseArrayCompat<>();
+	private static final android.util.SparseArray<String> androidMetaToMIDP = new android.util.SparseArray<>();
 
 	private final ArrayList<String> metaKeys = new ArrayList<>();
 	private final HashMap<String, String> metaData = new HashMap<>();

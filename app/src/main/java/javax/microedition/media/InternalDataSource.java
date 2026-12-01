@@ -20,13 +20,6 @@ package javax.microedition.media;
 
 import android.util.Log;
 
-import com.arthenica.ffmpegkit.FFmpegKit;
-import com.arthenica.ffmpegkit.FFmpegSession;
-import com.arthenica.ffmpegkit.FFprobeKit;
-import com.arthenica.ffmpegkit.MediaInformation;
-import com.arthenica.ffmpegkit.MediaInformationSession;
-import com.arthenica.ffmpegkit.ReturnCode;
-import com.arthenica.ffmpegkit.StreamInformation;
 
 import java.io.File;
 import java.io.IOException;
@@ -64,33 +57,7 @@ class InternalDataSource extends FileCacheDataSource {
 		convert();
 	}
 
+	/** 游典: J2ME Loader turned ADPCM .wav into PCM with FFmpeg; the runtime carries no FFmpeg (yet). */
 	private void convert() {
-		try {
-			String path = mediaFile.getPath();
-			MediaInformationSession session = FFprobeKit.getMediaInformation(path);
-			MediaInformation mediaInformation = session.getMediaInformation();
-			if (mediaInformation != null) {
-				StreamInformation streamInformation = mediaInformation.getStreams().get(0);
-				if (streamInformation.getCodec().contains("adpcm")) {
-					String newName = path + "_ff.wav";
-					String cmd = "-i " + path + " -acodec pcm_u8 -ar 16000 " + newName;
-					FFmpegSession ffmpegSession = FFmpegKit.execute(cmd);
-					ReturnCode rc = ffmpegSession.getReturnCode();
-					if (rc.isValueSuccess()) {
-						Log.i(TAG, "Command execution completed successfully.");
-						if (!mediaFile.delete()) {
-							Log.w(TAG, "convert: error delete file=" + mediaFile);
-						}
-						mediaFile = new File(newName);
-						mediaFile.deleteOnExit();
-					} else {
-						Log.i(TAG, String.format(
-								"Command execution failed with rc=%d and the output below.", rc.getValue()));
-					}
-				}
-			}
-		} catch (Throwable t) {
-			Log.e(TAG, "FFmpeg error", t);
-		}
 	}
 }
