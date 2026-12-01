@@ -487,10 +487,8 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	/** The game opened again (a new size takes a new process: J2ME Loader's statics are set once). */
 	private void restart() {
-		saveResumePicture();
-		Intent again = new Intent(host.getIntent());
-		again.putExtra("restart", true);
-		host.setResult(Activity.RESULT_FIRST_USER, again);
+		// The host opens it again from 游典's own process once this one has gone.
+		host.getIntent().putExtra("restart", true);
 		exit();
 	}
 

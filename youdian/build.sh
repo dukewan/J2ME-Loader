@@ -28,6 +28,7 @@ mkdir -p "$WORK/jar/assets"
 cp "$WORK/classes.dex" "$WORK/jar/"
 cp -R app/src/main/assets/shaders app/src/main/assets/defaults app/src/main/assets/Roboto-Regular.ttf "$WORK/jar/assets/"
 # Java resources the libraries carry (zip4j, gson: none needed at run time beyond classes).
+find "$WORK/jar" -exec touch -t 202601010000 {} +   # same bytes for the same sources
 (cd "$WORK/jar" && rm -f ../runtime.jar && zip -q -X -r -D ../runtime.jar classes.dex assets)
 cp "$WORK/runtime.jar" "$WORK/stage/runtime.jar"
 
@@ -42,6 +43,7 @@ for abi in $ABIS; do
 done
 
 echo "== package"
+find "$WORK/stage" -exec touch -t 202601010000 {} +
 NAME=j2me-runtime-$COMMIT
 (cd "$WORK/stage" && rm -f "../../$NAME.zip" && find . -type f | sed 's|^\./||' | sort | zip -q -X -D "../../$NAME.zip" -@)
 python3 - "$WORK/stage" "$OUT/$NAME.json" "$COMMIT" <<'PY'
