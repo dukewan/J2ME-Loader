@@ -42,6 +42,7 @@ public class GameCanvas extends Canvas {
 		super();
 		this.suppressCommands = suppressCommands;
 		image = Image.createImage(width, maxHeight);
+		image.markScreen();
 	}
 
 	@Override

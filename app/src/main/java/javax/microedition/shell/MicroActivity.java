@@ -92,7 +92,19 @@ public class MicroActivity extends ContextThemeWrapper {
 	/** Screen sizes offered in the pause dialog (per game, kept in its config). */
 	private static final int[][] SIZES = {
 			{240, 320}, {320, 240}, {176, 208}, {176, 220}, {128, 160}, {128, 128},
-			{208, 208}, {240, 400}, {360, 640}, {640, 360}, {480, 800}};
+			{208, 208}, {240, 400}, {360, 640}, {640, 360}, {480, 800}, {800, 480}};
+
+	/** Phones' screens (and their games' usual drawing areas) a first run may switch to. */
+	private static final int[][] PHONE_SIZES = {
+			{96, 65}, {101, 80}, {128, 128}, {128, 149}, {128, 160}, {130, 130}, {132, 176}, {176, 144},
+			{176, 182}, {176, 204}, {176, 208}, {176, 220}, {208, 208}, {220, 176}, {208, 176}, {240, 240},
+			{240, 260}, {240, 266}, {240, 297}, {240, 298}, {240, 320}, {240, 400}, {240, 432}, {320, 240},
+			{320, 320}, {320, 480}, {352, 416}, {360, 640}, {400, 240}, {480, 320}, {480, 640}, {480, 800},
+			{640, 360}, {640, 480}, {800, 480}};
+
+	/** 画面 and 两边, as the pause dialog names them. */
+	private static final String[] LOOKS = {"高清（边缘平滑）", "像素（清晰锐利）", "整数倍（像素绝对整齐，四周留边）"};
+	private static final String[] BACKDROPS = {"模糊的游戏画面", "黑色"};
 
 	public final Binding binding = new Binding();
 	private final Activity host;
@@ -221,12 +233,9 @@ public class MicroActivity extends ContextThemeWrapper {
 			params.screenScaleType = 1; // fit the screen, aspect kept
 			params.screenScaleToFit = true;
 			params.screenKeepAspectRatio = true;
+			params.screenGravity = 2; // in the middle
 			params.fpsLimit = 0;
-			int[] size = sizeFromManifest();
-			if (size != null) {
-				params.screenWidth = size[0];
-				params.screenHeight = size[1];
-			}
+			knownSize(params);
 			changed = true;
 		}
 		if (params.keyMappings == null) {
@@ -238,6 +247,32 @@ public class MicroActivity extends ContextThemeWrapper {
 			dir.mkdirs();
 			ProfilesManager.saveConfig(params);
 		}
+	}
+
+	/**
+	 * The game's size when its manifest or its file name says it ("…176×208.jar"); else 240 × 320 (most
+	 * games') and found out on its first run ({@link SizeProbe}).
+	 */
+	private void knownSize(ProfileModel params) {
+		int[] size = sizeFromManifest();
+		if (size == null) size = sizeFromName(rom.getName());
+		if (size == null && rom.getParentFile() != null) size = sizeFromName(rom.getParentFile().getName());
+		params.youdianSizeAuto = size == null;
+		if (size == null) size = new int[]{240, 320};
+		params.screenWidth = size[0];
+		params.screenHeight = size[1];
+	}
+
+	private static final java.util.regex.Pattern NAME_SIZE =
+			java.util.regex.Pattern.compile("(?<![0-9])([1-9][0-9]{1,2})\\s*[x×X*＊]\\s*([1-9][0-9]{1,2})(?![0-9])");
+
+	static int[] sizeFromName(String name) {
+		java.util.regex.Matcher m = NAME_SIZE.matcher(name);
+		while (m.find()) {
+			int w = Integer.parseInt(m.group(1)), h = Integer.parseInt(m.group(2));
+			if (w >= 96 && h >= 64) return new int[]{w, h};
+		}
+		return null;
 	}
 
 	/** Nokia-MIDlet-Original-Display-Size and the like, when the .jar's manifest says it. */
@@ -320,10 +355,57 @@ public class MicroActivity extends ContextThemeWrapper {
 	}
 
 	private void launch(String clazz) {
+		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (p != null && p.youdianSizeAuto) {
+			SizeProbe.start();
+			probeStart = SystemClock.uptimeMillis();
+			ui.postDelayed(this::checkProbe, 1000);
+		}
 		MidletThread.create(microLoader, clazz);
 		started = true;
 		visible = true;
 		MidletThread.resumeApp();
+	}
+
+	private long probeStart;
+
+	/**
+	 * A game's first run: once it has drawn enough, the size it draws at. Another than the canvas's: kept
+	 * and the game opened again at it (a few seconds in, on its title screens); the same, or nothing
+	 * told after 20 s: kept as it is.
+	 */
+	private void checkProbe() {
+		if (!SizeProbe.isActive() || host.isFinishing()) return;
+		long t = SystemClock.uptimeMillis() - probeStart;
+		int total = SizeProbe.total();
+		if (!(total >= 40 && t >= 4000) && t < 20000) {
+			ui.postDelayed(this::checkProbe, 1000);
+			return;
+		}
+		SizeProbe.stop();
+		File dir = new File(Config.getConfigsDir(), key);
+		ProfileModel p = ProfilesManager.loadConfig(dir);
+		if (p == null) return;
+		int[] d = SizeProbe.dominant();
+		Log.i(TAG, "size probe: " + total + " draws, " + (d == null ? "no size" : d[0] + "x" + d[1])
+				+ ", canvas " + p.screenWidth + "x" + p.screenHeight);
+		p.youdianSizeAuto = false;
+		boolean change = d != null && (d[0] != p.screenWidth || d[1] != p.screenHeight) && isPhoneSize(d);
+		if (change) {
+			p.screenWidth = d[0];
+			p.screenHeight = d[1];
+		}
+		ProfilesManager.saveConfig(p);
+		if (change) {
+			status("按这个游戏原本的屏幕（" + d[0] + "×" + d[1] + "）重新打开…");
+			binding.statusView.setBackgroundColor(Color.BLACK);
+			restart();
+		}
+	}
+
+	private static boolean isPhoneSize(int[] d) {
+		for (int[] s : PHONE_SIZES) if (s[0] == d[0] && s[1] == d[1]) return true;
+		return false;
 	}
 
 	public void onResume() {
@@ -457,30 +539,58 @@ public class MicroActivity extends ContextThemeWrapper {
 			if (p != null) size = "屏幕尺寸（现在 " + p.screenWidth + "×" + p.screenHeight + "）";
 		} catch (Throwable ignored) {
 		}
-		String[] items = {"继续游戏", size, "退出游戏"};
+		String[] items = {"继续游戏", size, "画面", "两边", "退出游戏"};
 		pauseDialog = new AlertDialog.Builder(this)
 				.setTitle(appName)
 				.setItems(items, (d, which) -> {
 					if (which == 1) showSizeDialog();
-					else if (which == 2) exit();
+					else if (which == 2) showLookDialog(false);
+					else if (which == 3) showLookDialog(true);
+					else if (which == 4) exit();
 				})
 				.create();
 		pauseDialog.show();
 	}
 
 	private void showSizeDialog() {
-		String[] labels = new String[SIZES.length];
-		for (int i = 0; i < SIZES.length; i++) labels[i] = SIZES[i][0] + " × " + SIZES[i][1];
+		String[] labels = new String[SIZES.length + 1];
+		labels[0] = "自动（按游戏判断）";
+		for (int i = 0; i < SIZES.length; i++) labels[i + 1] = SIZES[i][0] + " × " + SIZES[i][1];
 		new AlertDialog.Builder(this)
 				.setTitle("屏幕尺寸（这个游戏会记住）")
 				.setItems(labels, (d, which) -> {
 					File dir = new File(Config.getConfigsDir(), key);
 					ProfileModel p = ProfilesManager.loadConfig(dir);
 					if (p == null) return;
-					p.screenWidth = SIZES[which][0];
-					p.screenHeight = SIZES[which][1];
+					if (which == 0) {
+						knownSize(p);
+					} else {
+						p.screenWidth = SIZES[which - 1][0];
+						p.screenHeight = SIZES[which - 1][1];
+						p.youdianSizeAuto = false;
+					}
 					ProfilesManager.saveConfig(p);
 					restart();
+				})
+				.show();
+	}
+
+	/** 画面 (how the game's pixels are drawn) or 两边 (what fills the sides): changed as it plays. */
+	private void showLookDialog(boolean sides) {
+		File dir = new File(Config.getConfigsDir(), key);
+		ProfileModel p = ProfilesManager.loadConfig(dir);
+		if (p == null) return;
+		String[] labels = sides ? BACKDROPS : LOOKS;
+		int now = sides ? p.youdianBackdrop : p.youdianLook;
+		new AlertDialog.Builder(this)
+				.setTitle(sides ? "两边（这个游戏会记住）" : "画面（这个游戏会记住）")
+				.setSingleChoiceItems(labels, Math.max(0, Math.min(labels.length - 1, now)), (d, which) -> {
+					if (sides) p.youdianBackdrop = which;
+					else p.youdianLook = which;
+					ProfilesManager.saveConfig(p);
+					Canvas.setYoudianLook(p.youdianLook, p.youdianBackdrop);
+					if (current instanceof Canvas) ((Canvas) current).refreshLook();
+					d.dismiss();
 				})
 				.show();
 	}

@@ -83,6 +83,18 @@ public class ProfileModel {
 	@SerializedName("Shader")
 	public ShaderInfo shader;
 
+	/** 游典: the size isn't known yet: the first run watches what size the game draws at (SizeProbe). */
+	@SerializedName("YoudianSizeAuto")
+	public boolean youdianSizeAuto;
+
+	/** 游典's 画面: 0 高清 (edges smoothed), 1 像素 (sharp, fills the screen), 2 整数倍 (whole multiples). */
+	@SerializedName("YoudianLook")
+	public int youdianLook;
+
+	/** 游典's 两边: 0 the picture blurred behind it, 1 black. */
+	@SerializedName("YoudianBackdrop")
+	public int youdianBackdrop;
+
 	@SerializedName("ParallelRedrawScreen")
 	public boolean parallelRedrawScreen;
 

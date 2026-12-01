@@ -37,6 +37,7 @@ import com.jblend.graphics.j3d.Effect3D;
 import com.jblend.graphics.j3d.Figure;
 import com.jblend.graphics.j3d.FigureLayout;
 import com.jblend.graphics.j3d.Texture;
+import javax.microedition.shell.SizeProbe;
 
 public class Graphics implements
 		com.vodafone.v10.graphics.j3d.Graphics3D,
@@ -193,6 +194,7 @@ public class Graphics implements
 	}
 
 	public void setClip(int x, int y, int width, int height) {
+		if (x == 0 && y == 0 && image.screen && SizeProbe.isActive()) probe(width, height);
 		if (width < 0 || height < 0) {
 			// Android normalizes an inverted rect instead of emptying it
 			clip.set(x, y, x, y);
@@ -287,6 +289,7 @@ public class Graphics implements
 
 	public void fillRect(int x, int y, int width, int height) {
 		if (width <= 0 || height <= 0) return;
+		if (x == 0 && y == 0 && image.screen && SizeProbe.isActive()) probe(width, height);
 		canvas.drawRect(x, y, x + width, y + height, fillPaint);
 	}
 
@@ -379,7 +382,15 @@ public class Graphics implements
 			ly = y;
 		}
 
+		if (lx == 0 && ly == 0 && this.image.screen && !image.screen && SizeProbe.isActive()) {
+			probe(image.getWidth(), image.getHeight());
+		}
 		canvas.drawBitmap(image.getBitmap(), lx, ly, null);
+	}
+
+	/** 游典: a full-screen-looking draw at the screen's 0, 0 (not translated). */
+	private void probe(int w, int h) {
+		if (translateX == 0 && translateY == 0) SizeProbe.hit(w, h);
 	}
 
 	public void drawSubstring(String str, int offset, int len, int x, int y, int anchor) {

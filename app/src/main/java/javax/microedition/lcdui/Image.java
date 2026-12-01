@@ -35,6 +35,13 @@ public class Image {
 	private Graphics graphics;
 	private final Rect bounds;
 	private boolean isBlackWhiteAlpha;
+	/** 游典: the screen's own buffer (a Canvas's, a GameCanvas's): draws on it tell the game's size. */
+	boolean screen;
+
+	/** 游典: this is the screen's own buffer. */
+	public void markScreen() {
+		screen = true;
+	}
 
 	public Image(Bitmap bitmap) {
 		if (bitmap == null) {

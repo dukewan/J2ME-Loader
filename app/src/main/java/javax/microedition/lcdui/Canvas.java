@@ -129,6 +129,9 @@ public abstract class Canvas extends Displayable {
 	private static boolean screenshotRawMode;
 	private static int scaleType;
 	private static int screenGravity;
+	/** 游典's 画面 (0 高清, 1 像素, 2 整数倍) and 两边 (0 blurred picture, 1 black). */
+	private static int youdianLook;
+	private static int youdianBackdrop;
 
 	private final Object bufferLock = new Object();
 	private final Object surfaceLock = new Object();
@@ -186,6 +189,17 @@ public abstract class Canvas extends Displayable {
 		Canvas.screenGravity = screenGravity;
 		Canvas.scaleType = scaleType;
 		Canvas.scaleRatio = scaleRatio;
+	}
+
+	public static void setYoudianLook(int look, int backdrop) {
+		youdianLook = look;
+		youdianBackdrop = backdrop;
+	}
+
+	/** 游典: 画面 or 两边 changed while it plays: laid out and drawn again. */
+	public void refreshLook() {
+		updateSize();
+		if (renderer != null) renderer.reload();
 	}
 
 	public static void setBackgroundColor(int color) {
@@ -473,6 +487,12 @@ public abstract class Canvas extends Displayable {
 
 		onWidth = onWidth * scaleRatio / 100;
 		onHeight = onHeight * scaleRatio / 100;
+		if (youdianLook == 2 && scaleType == 1) {
+			// 整数倍: the largest whole multiple that fits
+			int k = Math.max(1, Math.min(displayWidth / width, scaledDisplayHeight / height));
+			onWidth = width * k;
+			onHeight = height * k;
+		}
 
 		switch (Canvas.screenGravity) {
 			case 0: // left
@@ -520,6 +540,7 @@ public abstract class Canvas extends Displayable {
 		synchronized (bufferLock) {
 			if (offscreen == null) {
 				offscreen = Image.createImage(width, maxHeight, 0);
+				offscreen.markScreen();
 				offscreenCopy = Image.createImage(width, maxHeight, 0);
 			}
 			if (offscreen.getWidth() != width || offscreen.getHeight() != height) {
@@ -538,6 +559,8 @@ public abstract class Canvas extends Displayable {
 			float gb = 1.0f - 2.0f * virtualScreen.bottom / displayHeight;
 			float th = (float) height / offscreen.getBitmap().getHeight();
 			float tw = (float) width / offscreen.getBitmap().getWidth();
+			renderer.setPicture(width, height, (float) onWidth / width, (float) onHeight / height,
+					onWidth < displayWidth - 1 || onHeight < displayHeight - 1);
 			renderer.updateSize(gl, gt, gr, gb, th, tw);
 		}
 		repaintInternal();
@@ -825,35 +848,123 @@ public abstract class Canvas extends Displayable {
 		keyReleased(keyCode);
 	}
 
+	/**
+	 * The picture on the screen, by OpenGL ES 2. 游典: the game's picture through 高清 (Scale3x) or the
+	 * sharp-pixel shader, and on the sides (两边) the same picture blurred and dimmed: squeezed into a
+	 * small texture (yd_blur), then spread over the screen (yd_backdrop).
+	 */
 	private class GLRenderer implements GLSurfaceView.Renderer {
 		private final FloatBuffer vbo = ByteBuffer.allocateDirect(8 * 2 * 4)
 				.order(ByteOrder.nativeOrder()).asFloatBuffer();
+		/** The whole screen, the picture's middle part covering it (the backdrop's first pass). */
+		private final FloatBuffer coverVbo = ByteBuffer.allocateDirect(8 * 2 * 4)
+				.order(ByteOrder.nativeOrder()).asFloatBuffer();
+		/** The whole screen, the small texture's whole (its second pass). */
+		private final FloatBuffer fullVbo = ByteBuffer.allocateDirect(8 * 2 * 4)
+				.order(ByteOrder.nativeOrder()).asFloatBuffer();
 		private GLSurfaceView mView;
 		private final int[] bgTextureId = new int[1];
+		private final int[] smallTex = new int[1];
+		private final int[] smallFbo = new int[1];
+		private int smallW, smallH;
 		private ShaderProgram program;
+		private ShaderProgram blur, backdrop;
 		private boolean isStarted;
+		private int viewW = 1, viewH = 1;
+		private volatile int picW = 1, picH = 1;
+		private volatile float scaleX = 1, scaleY = 1;
+		private volatile boolean sides;
+		private float tw = 1, th = 1;
+
+		{
+			fullVbo.put(new float[]{-1, 1, 0, 1, -1, -1, 0, 0, 1, 1, 1, 1, 1, -1, 1, 0}).rewind();
+		}
 
 		@Override
 		public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-			program = new ShaderProgram(shaderFilter);
 			int c = Canvas.backgroundColor;
 			glClearColor((c >> 16 & 0xff) / 255.0f, (c >> 8 & 0xff) / 255.0f, (c & 0xff) / 255.0f, 1.0f);
 			glDisable(GL_BLEND);
 			glDisable(GL_DEPTH_TEST);
 			glDepthMask(false);
+			smallTex[0] = smallFbo[0] = 0;
+			makePrograms();
 			initTex();
-			Bitmap bitmap = offscreenCopy.getBitmap();
-			program.loadVbo(vbo, bitmap.getWidth(), bitmap.getHeight());
-			if (shaderFilter != null && shaderFilter.values != null && program.uSetting >= 0) {
-				glUniform4fv(program.uSetting, 1, shaderFilter.values, 0);
-			}
 			isStarted = true;
+		}
+
+		/** The game's program for 画面 (a shader the profile names wins), and the backdrop's two. */
+		private void makePrograms() {
+			for (ShaderProgram old : new ShaderProgram[]{program, blur, backdrop}) {
+				if (old != null && old.id > 0) glDeleteProgram(old.id);
+			}
+			if (shaderFilter != null) {
+				program = new ShaderProgram(shaderFilter);
+				if (shaderFilter.values != null && program.uSetting >= 0) {
+					glUniform4fv(program.uSetting, 1, shaderFilter.values, 0);
+				}
+			} else {
+				try {
+					program = new ShaderProgram("shaders/simple.vsh",
+							youdianLook == 0 ? "shaders/yd_hq.fsh" : "shaders/yd_sharp.fsh");
+				} catch (RuntimeException e) {
+					Log.w(TAG, "游典 shader: " + e);
+					program = new ShaderProgram(null);
+				}
+			}
+			blur = backdrop = null;
+			try {
+				blur = new ShaderProgram("shaders/simple.vsh", "shaders/yd_blur.fsh");
+				backdrop = new ShaderProgram("shaders/simple.vsh", "shaders/yd_backdrop.fsh");
+			} catch (RuntimeException e) {
+				Log.w(TAG, "游典 backdrop: " + e);
+				blur = backdrop = null;
+			}
+		}
+
+		/** 画面 or 两边 changed: the programs made again. */
+		void reload() {
+			if (mView == null || !isStarted) return;
+			mView.queueEvent(() -> {
+				makePrograms();
+				program.use();
+				glUniform1i(program.uTextureUnit, 0);
+			});
+			requestRender();
 		}
 
 		@Override
 		public void onSurfaceChanged(GL10 gl, int width, int height) {
+			viewW = Math.max(1, width);
+			viewH = Math.max(1, height);
 			glViewport(0, 0, width, height);
+			// The small texture: 64 pixels across, the screen's shape.
+			if (smallFbo[0] != 0) {
+				glDeleteFramebuffers(1, smallFbo, 0);
+				glDeleteTextures(1, smallTex, 0);
+				smallFbo[0] = smallTex[0] = 0;
+			}
+			smallW = 64;
+			smallH = Math.max(8, Math.round(64f * viewH / viewW));
+			glGenTextures(1, smallTex, 0);
+			glBindTexture(GL_TEXTURE_2D, smallTex[0]);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, smallW, smallH, 0, GL_RGBA, GL_UNSIGNED_BYTE, null);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			glGenFramebuffers(1, smallFbo, 0);
+			glBindFramebuffer(GL_FRAMEBUFFER, smallFbo[0]);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, smallTex[0], 0);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+				Log.w(TAG, "游典 backdrop: no framebuffer");
+				glDeleteFramebuffers(1, smallFbo, 0);
+				smallFbo[0] = 0;
+			}
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
 			if (program.uPixelDelta >= 0) {
+				program.use();
 				glUniform2f(program.uPixelDelta, 1.0f / width, 1.0f / height);
 			}
 		}
@@ -861,26 +972,91 @@ public abstract class Canvas extends Displayable {
 		@Override
 		public void onDrawFrame(GL10 gl) {
 			glClear(GL_COLOR_BUFFER_BIT);
+			Bitmap bitmap;
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
 			synchronized (bufferLock) {
-				GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, offscreenCopy.getBitmap(), 0);
+				bitmap = offscreenCopy.getBitmap();
+				GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0);
 			}
+			float bw = bitmap.getWidth(), bh = bitmap.getHeight();
+			if (sides && youdianBackdrop == 0 && blur != null && smallFbo[0] != 0) {
+				drawBackdrop(bw, bh);
+				glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
+			}
+			program.use();
+			synchronized (vbo) {
+				program.loadVbo(vbo, bw, bh);
+			}
+			if (program.uContent >= 0) glUniform2f(program.uContent, picW, picH);
+			if (program.uOutScale >= 0) glUniform2f(program.uOutScale, scaleX, scaleY);
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 			if (fpsCounter != null) {
 				fpsCounter.increment();
 			}
 		}
 
+		/** The sides: the picture's middle, covering the screen, blurred small, then spread and dimmed. */
+		private void drawBackdrop(float bw, float bh) {
+			// The part of the picture that covers the screen with its shape kept.
+			float u0 = 0, u1 = tw, v0 = 0, v1 = th;
+			float picAspect = (float) picW / picH, viewAspect = (float) viewW / viewH;
+			if (viewAspect > picAspect) {
+				float r = picAspect / viewAspect;
+				v0 = th * (0.5f - r / 2);
+				v1 = th * (0.5f + r / 2);
+			} else {
+				float r = viewAspect / picAspect;
+				u0 = tw * (0.5f - r / 2);
+				u1 = tw * (0.5f + r / 2);
+			}
+			coverVbo.rewind();
+			coverVbo.put(-1).put(1).put(u0).put(v0);
+			coverVbo.put(-1).put(-1).put(u0).put(v1);
+			coverVbo.put(1).put(1).put(u1).put(v0);
+			coverVbo.put(1).put(-1).put(u1).put(v1);
+			glBindFramebuffer(GL_FRAMEBUFFER, smallFbo[0]);
+			glViewport(0, 0, smallW, smallH);
+			blur.use();
+			glUniform1i(blur.uTextureUnit, 0);
+			blur.loadVbo(coverVbo, bw, bh);
+			// Taps a fifth of a small pixel's footprint apart: 25 of them cover it.
+			glUniform2f(blur.uStep, (u1 - u0) / smallW / 5f * 1.6f, (v1 - v0) / smallH / 5f * 1.6f);
+			glUniform2f(blur.uMax, tw - 0.5f / bw, th - 0.5f / bh);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			glViewport(0, 0, viewW, viewH);
+			backdrop.use();
+			glBindTexture(GL_TEXTURE_2D, smallTex[0]);
+			glUniform1i(backdrop.uTextureUnit, 0);
+			fullVbo.rewind();
+			backdrop.loadVbo(fullVbo, smallW, smallH);
+			glUniform2f(backdrop.uStep, 1f / smallW, 1f / smallH);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+
 		private void initTex() {
 			glGenTextures(1, bgTextureId, 0);
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
-			glTexParameteri(GLES20.GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter ? GL_LINEAR : GL_NEAREST);
-			glTexParameteri(GLES20.GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter ? GL_LINEAR : GL_NEAREST);
+			// 游典's shaders take the texels themselves (and blend at the seams): linear for all of them.
+			int f = filter || shaderFilter == null ? GL_LINEAR : GL_NEAREST;
+			glTexParameteri(GLES20.GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
+			glTexParameteri(GLES20.GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f);
 			glTexParameteri(GLES20.GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 			glTexParameteri(GLES20.GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-			// юнит текстуры
+			program.use();
 			glUniform1i(program.uTextureUnit, 0);
+		}
+
+		/** The game's picture: its size, screen pixels per game pixel, and whether it leaves sides. */
+		void setPicture(int w, int h, float sx, float sy, boolean sides) {
+			picW = Math.max(1, w);
+			picH = Math.max(1, h);
+			scaleX = sx;
+			scaleY = sy;
+			this.sides = sides;
 		}
 
 		public void updateSize(float gl, float gt, float gr, float gb, float th, float tw) {
@@ -891,15 +1067,10 @@ public abstract class Canvas extends Displayable {
 				vertex_bg.put(gl).put(gb).put(0.0f).put(  th);// lb
 				vertex_bg.put(gr).put(gt).put(  tw).put(0.0f);// rt
 				vertex_bg.put(gr).put(gb).put(  tw).put(  th);// rb
+				this.tw = tw;
+				this.th = th;
 			}
-			if (isStarted) {
-				mView.queueEvent(() -> {
-					Bitmap bitmap = offscreenCopy.getBitmap();
-					synchronized (vbo) {
-						program.loadVbo(vbo, bitmap.getWidth(), bitmap.getHeight());
-					}
-				});
-			}
+			if (isStarted) requestRender();
 		}
 
 		public void requestRender() {

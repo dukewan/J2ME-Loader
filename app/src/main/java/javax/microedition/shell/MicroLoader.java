@@ -255,6 +255,7 @@ public class MicroLoader {
 			Canvas.setBackgroundColor(params.screenBackgroundColor);
 			Canvas.setScale(params.screenGravity, params.screenScaleType, params.screenScaleRatio);
 			Canvas.setFilterBitmap(params.screenFilter);
+			Canvas.setYoudianLook(params.youdianLook, params.youdianBackdrop);
 			EventQueue.setImmediate(params.immediateMode);
 			Canvas.setGraphicsMode(params.graphicsMode, params.parallelRedrawScreen);
 			Graphics3D.setUnlitTexturesWorkaround(params.m3gForceDisableLighting);

@@ -40,6 +40,23 @@ public class ShaderProgram {
 	public int uTexelDelta;
 	public int uSetting;
 	public int uPixelDelta;
+	/** 游典: the program's id (-1 when it failed), and its extra uniforms. */
+	public int id = -1;
+	public int uContent = -1;
+	public int uOutScale = -1;
+	public int uStep = -1;
+	public int uMax = -1;
+
+	/** 游典: a program of two of the runtime's own shaders (its jar's assets/shaders/). */
+	public ShaderProgram(String vertexAsset, String fragmentAsset) {
+		int program = createProgram(ContextHolder.getAssetAsString(vertexAsset),
+				ContextHolder.getAssetAsString(fragmentAsset));
+		if (program == -1) throw new RuntimeException("shader " + fragmentAsset + ": see log for detail");
+	}
+
+	public void use() {
+		glUseProgram(id);
+	}
 
 	public ShaderProgram(ShaderInfo shader) {
 		if (shader != null) {
@@ -90,6 +107,10 @@ public class ShaderProgram {
 		uTexelDelta = glGetUniformLocation(program, "u_texelDelta");
 		uPixelDelta = glGetUniformLocation(program, "u_pixelDelta");
 		uSetting = glGetUniformLocation(program, "u_setting");
+		uContent = glGetUniformLocation(program, "u_content");
+		uOutScale = glGetUniformLocation(program, "u_outScale");
+		uStep = glGetUniformLocation(program, "u_step");
+		uMax = glGetUniformLocation(program, "u_max");
 		glUseProgram(program);
 		int error1 = glGetError();
 		if (error1 != GL_NO_ERROR) {
@@ -102,6 +123,11 @@ public class ShaderProgram {
 		}
 		glDeleteShader(vertexId);
 		glDeleteShader(fragmentId);
+		if (program != -1 && status[0] == 0) {
+			glDeleteProgram(program);
+			program = -1;
+		}
+		id = program;
 		return program;
 	}
 
