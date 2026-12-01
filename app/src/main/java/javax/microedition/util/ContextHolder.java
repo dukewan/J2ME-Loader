@@ -21,6 +21,7 @@ package javax.microedition.util;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.os.Vibrator;
 import android.view.Display;
 import android.view.WindowManager;
@@ -202,6 +203,31 @@ public class ContextHolder {
 			throw new RuntimeException(e);
 		}
 		return sb.toString();
+	}
+
+	private static Typeface assetTypeface;
+
+	/** 游典: a font the runtime jar carries, written out once (Typeface reads only files and Android assets). */
+	public static synchronized Typeface getAssetTypeface(String fileName) {
+		if (assetTypeface != null) return assetTypeface;
+		File out = new File(getAppContext().getCacheDir(), "j2me-" + fileName);
+		try {
+			if (!out.isFile()) {
+				File part = new File(out.getPath() + ".part");
+				try (InputStream is = Objects.requireNonNull(ContextHolder.class.getClassLoader().getResourceAsStream("assets/" + fileName), fileName);
+					 FileOutputStream os = new FileOutputStream(part)) {
+					byte[] buf = new byte[16384];
+					int n;
+					while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+				}
+				//noinspection ResultOfMethodCallIgnored
+				part.renameTo(out);
+			}
+			assetTypeface = Typeface.createFromFile(out);
+		} catch (Exception e) {
+			assetTypeface = Typeface.DEFAULT;
+		}
+		return assetTypeface;
 	}
 
 	public static MicroActivity getActivity() {
