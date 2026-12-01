@@ -604,8 +604,9 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private void exit() {
 		saveResumePicture();
-		if (started) MidletThread.destroyApp();
+		// The host first (it asks for the relaunch of a restart): closing the game ends this process.
 		host.finish();
+		if (started) MidletThread.destroyApp();
 	}
 
 	/** The game's picture for 游典's 继续 card: <key>.png beside its RMS folder. */
