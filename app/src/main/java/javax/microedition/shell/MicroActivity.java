@@ -611,7 +611,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		System.arraycopy(BACKDROPS, 0, labels, 0, BACKDROPS.length);
 		int now = Math.min(p.youdianBackdrop, BACKDROPS.length - 1);
 		for (int i = 0; i < masks.size(); i++) {
-			labels[BACKDROPS.length + i] = "手机壳 · " + masks.get(i).name;
+			labels[BACKDROPS.length + i] = masks.get(i).label();
 			if (p.youdianBackdrop == 2 && masks.get(i).dir.equals(p.youdianMask)) now = BACKDROPS.length + i;
 		}
 		new AlertDialog.Builder(this)
@@ -623,7 +623,7 @@ public class MicroActivity extends ContextThemeWrapper {
 					} else {
 						mask = PhoneMask.load(masks.get(which - BACKDROPS.length).dir);
 						if (mask == null) {
-							toast("这个手机壳读不出来");
+							toast("这个遮罩读不出来");
 							return;
 						}
 						p.youdianBackdrop = 2;

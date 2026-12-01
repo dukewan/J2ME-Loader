@@ -35,6 +35,7 @@ import java.util.List;
  * {"kind": "phone", "name": "银色直板机", "surface": "surface.jpg", "left": "left.png", "right": "right.png",
  *  "bezel": "#2a2c31", "rim": "#ebebf0"}
  * </pre>
+ * "style": "pattern" for one that isn't a phone (a Java pattern; its menu name says 图案, not 手机壳).
  * The surface covers the screen; a bezel of "bezel" with a thin "rim" line hugs the game's picture; the
  * two key groups (pictures with their own clear edges) sit in the middle of the bands left and right of
  * it, each scaled whole to fit — so one pack fits every screen and every game size. The App's player
@@ -45,6 +46,8 @@ public final class PhoneMask {
 
 	public final String dir;
 	public final String name;
+	/** "phone" (手机壳) or "pattern" (图案): how the menu names it. */
+	public String style = "phone";
 	public Bitmap surface, left, right;
 	public int bezel = 0xFF2A2C31, rim = 0xFFEBEBF0;
 
@@ -66,7 +69,9 @@ public final class PhoneMask {
 				for (int i = 0; i < platforms.length(); i++) java |= "J2ME".equalsIgnoreCase(platforms.optString(i));
 				if (!java) return null;
 			}
-			return new PhoneMask(dir.getPath(), o.optString("name", dir.getName()));
+			PhoneMask m = new PhoneMask(dir.getPath(), o.optString("name", dir.getName()));
+			m.style = "pattern".equals(o.optString("style")) ? "pattern" : "phone";
+			return m;
 		} catch (Throwable e) {
 			Log.w(TAG, "mask " + dir + ": " + e);
 			return null;
@@ -111,6 +116,11 @@ public final class PhoneMask {
 			Log.w(TAG, "mask " + dir + ": " + e);
 			return null;
 		}
+	}
+
+	/** The menu's name: 手机壳 · … or 图案 · …. */
+	public String label() {
+		return ("pattern".equals(style) ? "图案 · " : "手机壳 · ") + name;
 	}
 
 	private static String text(File f) throws java.io.IOException {
