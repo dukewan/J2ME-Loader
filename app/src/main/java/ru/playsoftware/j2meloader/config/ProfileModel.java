@@ -91,9 +91,13 @@ public class ProfileModel {
 	@SerializedName("YoudianLook")
 	public int youdianLook;
 
-	/** 游典's 两边: 0 the picture blurred behind it, 1 black. */
+	/** 游典's 两边: 0 the picture blurred behind it, 1 black, 2 a 手机壳 mask ({@link #youdianMask}). */
 	@SerializedName("YoudianBackdrop")
 	public int youdianBackdrop;
+
+	/** 游典's 手机壳: the mask pack's folder, when 两边 is 2. */
+	@SerializedName("YoudianMask")
+	public String youdianMask;
 
 	@SerializedName("ParallelRedrawScreen")
 	public boolean parallelRedrawScreen;

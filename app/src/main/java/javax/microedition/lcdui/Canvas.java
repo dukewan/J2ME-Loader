@@ -132,6 +132,8 @@ public abstract class Canvas extends Displayable {
 	/** 游典's 画面 (0 高清, 1 像素, 2 整数倍) and 两边 (0 blurred picture, 1 black). */
 	private static int youdianLook;
 	private static int youdianBackdrop;
+	/** 游典's 手机壳 mask, when 两边 is 2. */
+	private static volatile javax.microedition.shell.PhoneMask phoneMask;
 
 	private final Object bufferLock = new Object();
 	private final Object surfaceLock = new Object();
@@ -194,6 +196,10 @@ public abstract class Canvas extends Displayable {
 	public static void setYoudianLook(int look, int backdrop) {
 		youdianLook = look;
 		youdianBackdrop = backdrop;
+	}
+
+	public static void setPhoneMask(javax.microedition.shell.PhoneMask mask) {
+		phoneMask = mask;
 	}
 
 	/** 游典: 画面 or 两边 changed while it plays: laid out and drawn again. */
@@ -561,6 +567,7 @@ public abstract class Canvas extends Displayable {
 			float tw = (float) width / offscreen.getBitmap().getWidth();
 			renderer.setPicture(width, height, (float) onWidth / width, (float) onHeight / height,
 					onWidth < displayWidth - 1 || onHeight < displayHeight - 1);
+			renderer.setWindow(onX, onY, onWidth, onHeight);
 			renderer.updateSize(gl, gt, gr, gb, th, tw);
 		}
 		repaintInternal();
@@ -869,6 +876,13 @@ public abstract class Canvas extends Displayable {
 		private int smallW, smallH;
 		private ShaderProgram program;
 		private ShaderProgram blur, backdrop;
+		/** 手机壳: flat colours and plain pictures, and the mask's three pictures (surface, left, right) uploaded. */
+		private ShaderProgram colorProg, texProg;
+		private final int[] maskTex = new int[3];
+		private javax.microedition.shell.PhoneMask maskUp;
+		private final FloatBuffer quadVbo = ByteBuffer.allocateDirect(8 * 2 * 4)
+				.order(ByteOrder.nativeOrder()).asFloatBuffer();
+		private volatile int winX, winY, winW = 1, winH = 1;
 		private boolean isStarted;
 		private int viewW = 1, viewH = 1;
 		private volatile int picW = 1, picH = 1;
@@ -888,6 +902,7 @@ public abstract class Canvas extends Displayable {
 			glDisable(GL_DEPTH_TEST);
 			glDepthMask(false);
 			smallTex[0] = smallFbo[0] = 0;
+			maskTex[0] = maskTex[1] = maskTex[2] = 0; // a new context: the old ones are gone
 			makePrograms();
 			initTex();
 			isStarted = true;
@@ -895,7 +910,7 @@ public abstract class Canvas extends Displayable {
 
 		/** The game's program for 画面 (a shader the profile names wins), and the backdrop's two. */
 		private void makePrograms() {
-			for (ShaderProgram old : new ShaderProgram[]{program, blur, backdrop}) {
+			for (ShaderProgram old : new ShaderProgram[]{program, blur, backdrop, colorProg, texProg}) {
 				if (old != null && old.id > 0) glDeleteProgram(old.id);
 			}
 			if (shaderFilter != null) {
@@ -920,6 +935,38 @@ public abstract class Canvas extends Displayable {
 				Log.w(TAG, "游典 backdrop: " + e);
 				blur = backdrop = null;
 			}
+			colorProg = texProg = null;
+			try {
+				colorProg = new ShaderProgram("shaders/simple.vsh", "shaders/yd_color.fsh");
+				texProg = new ShaderProgram("shaders/simple.vsh", "shaders/yd_tex.fsh");
+			} catch (RuntimeException e) {
+				Log.w(TAG, "游典 手机壳: " + e);
+				colorProg = texProg = null;
+			}
+			uploadMask();
+		}
+
+		/** The 手机壳's pictures as textures (again when another mask was chosen). */
+		private void uploadMask() {
+			javax.microedition.shell.PhoneMask m = phoneMask;
+			if (maskTex[0] != 0) {
+				glDeleteTextures(3, maskTex, 0);
+				maskTex[0] = maskTex[1] = maskTex[2] = 0;
+			}
+			maskUp = null;
+			if (m == null) return;
+			glGenTextures(3, maskTex, 0);
+			Bitmap[] pics = {m.surface, m.left, m.right};
+			for (int i = 0; i < 3; i++) {
+				glBindTexture(GL_TEXTURE_2D, maskTex[i]);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+				GLUtils.texImage2D(GL_TEXTURE_2D, 0, pics[i], 0);
+			}
+			glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
+			maskUp = m;
 		}
 
 		/** 画面 or 两边 changed: the programs made again. */
@@ -980,7 +1027,10 @@ public abstract class Canvas extends Displayable {
 				GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0);
 			}
 			float bw = bitmap.getWidth(), bh = bitmap.getHeight();
-			if (sides && youdianBackdrop == 0 && blur != null && smallFbo[0] != 0) {
+			if (sides && youdianBackdrop == 2 && maskUp != null && texProg != null) {
+				drawPhone();
+				glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
+			} else if (sides && youdianBackdrop == 0 && blur != null && smallFbo[0] != 0) {
 				drawBackdrop(bw, bh);
 				glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
 			}
@@ -994,6 +1044,70 @@ public abstract class Canvas extends Displayable {
 			if (fpsCounter != null) {
 				fpsCounter.increment();
 			}
+		}
+
+		/** A rectangle of the screen (pixels, from the top left) with [p], texture coordinates u0 v0 – u1 v1. */
+		private void quad(ShaderProgram p, float x, float y, float w, float h, float u0, float v0, float u1, float v1) {
+			float l = 2f * x / viewW - 1f, r = 2f * (x + w) / viewW - 1f;
+			float t = 1f - 2f * y / viewH, b = 1f - 2f * (y + h) / viewH;
+			quadVbo.rewind();
+			quadVbo.put(l).put(t).put(u0).put(v0);
+			quadVbo.put(l).put(b).put(u0).put(v1);
+			quadVbo.put(r).put(t).put(u1).put(v0);
+			quadVbo.put(r).put(b).put(u1).put(v1);
+			p.loadVbo(quadVbo, 1, 1);
+			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+		}
+
+		private void rect(float x, float y, float w, float h, int argb) {
+			glUniform4f(colorProg.uColor, (argb >> 16 & 0xff) / 255f, (argb >> 8 & 0xff) / 255f, (argb & 0xff) / 255f, (argb >>> 24) / 255f);
+			quad(colorProg, x, y, w, h, 0, 0, 1, 1);
+		}
+
+		/**
+		 * 手机壳: the surface covering the screen, a shadow and the bezel (with its rim) round the game's
+		 * picture, and each key group in the middle of its band, scaled whole to fit.
+		 */
+		private void drawPhone() {
+			javax.microedition.shell.PhoneMask m = maskUp;
+			int W = viewW, H = viewH;
+			texProg.use();
+			glUniform1i(texProg.uTextureUnit, 0);
+			float sw = m.surface.getWidth(), sh = m.surface.getHeight();
+			float k = Math.max(W / sw, H / sh), fu = W / (sw * k), fv = H / (sh * k);
+			glBindTexture(GL_TEXTURE_2D, maskTex[0]);
+			quad(texProg, 0, 0, W, H, (1 - fu) / 2, (1 - fv) / 2, (1 + fu) / 2, (1 + fv) / 2);
+			float gx = winX, gy = winY, gw = winW, gh = winH;
+			float b = Math.max(4, H * 0.022f);
+			glEnable(GL_BLEND);
+			colorProg.use();
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			for (int i = 4; i >= 1; i--) {
+				float e = b + b * 0.6f * i;
+				rect(gx - e, gy - e, gw + 2 * e, gh + 2 * e, 0x1F000000);
+			}
+			rect(gx - b, gy - b, gw + 2 * b, gh + 2 * b, m.bezel | 0xFF000000);
+			float r = Math.max(2, b / 6);
+			int rim = m.rim | 0xFF000000;
+			rect(gx - b, gy - b, gw + 2 * b, r, rim);
+			rect(gx - b, gy + gh + b - r, gw + 2 * b, r, rim);
+			rect(gx - b, gy - b, r, gh + 2 * b, rim);
+			rect(gx + gw + b - r, gy - b, r, gh + 2 * b, rim);
+			// The key groups: premultiplied pictures.
+			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+			texProg.use();
+			float[][] bands = {{0, gx - b}, {gx + gw + b, W - (gx + gw + b)}};
+			android.graphics.Bitmap[] groups = {m.left, m.right};
+			for (int i = 0; i < 2; i++) {
+				float bx = bands[i][0], bwid = bands[i][1];
+				if (bwid < 24) continue;
+				float pw = groups[i].getWidth(), ph = groups[i].getHeight();
+				float s = Math.min(bwid * 0.86f / pw, H * 0.82f / ph);
+				float w = pw * s, h = ph * s;
+				glBindTexture(GL_TEXTURE_2D, maskTex[i + 1]);
+				quad(texProg, bx + (bwid - w) / 2, (H - h) / 2, w, h, 0, 0, 1, 1);
+			}
+			glDisable(GL_BLEND);
 		}
 
 		/** The sides: the picture's middle, covering the screen, blurred small, then spread and dimmed. */
@@ -1048,6 +1162,14 @@ public abstract class Canvas extends Displayable {
 
 			program.use();
 			glUniform1i(program.uTextureUnit, 0);
+		}
+
+		/** Where the game's picture is on the screen, in pixels. */
+		void setWindow(int x, int y, int w, int h) {
+			winX = x;
+			winY = y;
+			winW = Math.max(1, w);
+			winH = Math.max(1, h);
 		}
 
 		/** The game's picture: its size, screen pixels per game pixel, and whether it leaves sides. */

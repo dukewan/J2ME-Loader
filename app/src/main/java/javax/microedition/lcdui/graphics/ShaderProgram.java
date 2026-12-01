@@ -46,6 +46,7 @@ public class ShaderProgram {
 	public int uOutScale = -1;
 	public int uStep = -1;
 	public int uMax = -1;
+	public int uColor = -1;
 
 	/** 游典: a program of two of the runtime's own shaders (its jar's assets/shaders/). */
 	public ShaderProgram(String vertexAsset, String fragmentAsset) {
@@ -111,6 +112,7 @@ public class ShaderProgram {
 		uOutScale = glGetUniformLocation(program, "u_outScale");
 		uStep = glGetUniformLocation(program, "u_step");
 		uMax = glGetUniformLocation(program, "u_max");
+		uColor = glGetUniformLocation(program, "u_color");
 		glUseProgram(program);
 		int error1 = glGetError();
 		if (error1 != GL_NO_ERROR) {

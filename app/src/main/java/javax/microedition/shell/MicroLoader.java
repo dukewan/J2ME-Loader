@@ -255,7 +255,10 @@ public class MicroLoader {
 			Canvas.setBackgroundColor(params.screenBackgroundColor);
 			Canvas.setScale(params.screenGravity, params.screenScaleType, params.screenScaleRatio);
 			Canvas.setFilterBitmap(params.screenFilter);
-			Canvas.setYoudianLook(params.youdianLook, params.youdianBackdrop);
+			PhoneMask mask = params.youdianBackdrop == 2 ? PhoneMask.load(params.youdianMask) : null;
+			Canvas.setPhoneMask(mask);
+			// A 手机壳 gone (uninstalled): the blurred picture.
+			Canvas.setYoudianLook(params.youdianLook, params.youdianBackdrop == 2 && mask == null ? 0 : params.youdianBackdrop);
 			EventQueue.setImmediate(params.immediateMode);
 			Canvas.setGraphicsMode(params.graphicsMode, params.parallelRedrawScreen);
 			Graphics3D.setUnlitTexturesWorkaround(params.m3gForceDisableLighting);

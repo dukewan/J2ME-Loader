@@ -118,6 +118,8 @@ public class MicroActivity extends ContextThemeWrapper {
 	private String appPath;
 	private File rom;
 	private String key;
+	/** Where 手机壳 mask packs are: the store's folder and youdian/masks. */
+	private java.util.ArrayList<String> maskDirs;
 	private InputMethodManager inputMethodManager;
 	private boolean started;
 	private AlertDialog pauseDialog;
@@ -146,6 +148,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		ContextHolder.setCurrentActivity(this);
 		rom = new File(extras.getString("rom"));
 		key = extras.getString("key");
+		maskDirs = extras.getStringArrayList("maskDirs");
 		appName = extras.getString("title", rom.getName());
 		Config.init(extras.getString("work"), extras.getString("saves"));
 		appPath = Config.getAppDir() + key;
@@ -575,19 +578,59 @@ public class MicroActivity extends ContextThemeWrapper {
 				.show();
 	}
 
-	/** 画面 (how the game's pixels are drawn) or 两边 (what fills the sides): changed as it plays. */
+	/**
+	 * 画面 (how the game's pixels are drawn) or 两边 (what fills the sides: the blurred picture, black, or
+	 * one of the 手机壳 masks installed): changed as it plays.
+	 */
 	private void showLookDialog(boolean sides) {
 		File dir = new File(Config.getConfigsDir(), key);
 		ProfileModel p = ProfilesManager.loadConfig(dir);
 		if (p == null) return;
-		String[] labels = sides ? BACKDROPS : LOOKS;
-		int now = sides ? p.youdianBackdrop : p.youdianLook;
+		if (sides) {
+			showSidesDialog(p);
+			return;
+		}
+		String[] labels = LOOKS;
+		int now = p.youdianLook;
 		new AlertDialog.Builder(this)
 				.setTitle(sides ? "两边（这个游戏会记住）" : "画面（这个游戏会记住）")
 				.setSingleChoiceItems(labels, Math.max(0, Math.min(labels.length - 1, now)), (d, which) -> {
 					if (sides) p.youdianBackdrop = which;
 					else p.youdianLook = which;
 					ProfilesManager.saveConfig(p);
+					Canvas.setYoudianLook(p.youdianLook, p.youdianBackdrop);
+					if (current instanceof Canvas) ((Canvas) current).refreshLook();
+					d.dismiss();
+				})
+				.show();
+	}
+
+	private void showSidesDialog(ProfileModel p) {
+		java.util.List<PhoneMask> masks = PhoneMask.list(maskDirs);
+		String[] labels = new String[BACKDROPS.length + masks.size()];
+		System.arraycopy(BACKDROPS, 0, labels, 0, BACKDROPS.length);
+		int now = Math.min(p.youdianBackdrop, BACKDROPS.length - 1);
+		for (int i = 0; i < masks.size(); i++) {
+			labels[BACKDROPS.length + i] = "手机壳 · " + masks.get(i).name;
+			if (p.youdianBackdrop == 2 && masks.get(i).dir.equals(p.youdianMask)) now = BACKDROPS.length + i;
+		}
+		new AlertDialog.Builder(this)
+				.setTitle("两边（这个游戏会记住）")
+				.setSingleChoiceItems(labels, now, (d, which) -> {
+					PhoneMask mask = null;
+					if (which < BACKDROPS.length) {
+						p.youdianBackdrop = which;
+					} else {
+						mask = PhoneMask.load(masks.get(which - BACKDROPS.length).dir);
+						if (mask == null) {
+							toast("这个手机壳读不出来");
+							return;
+						}
+						p.youdianBackdrop = 2;
+						p.youdianMask = mask.dir;
+					}
+					ProfilesManager.saveConfig(p);
+					Canvas.setPhoneMask(mask);
 					Canvas.setYoudianLook(p.youdianLook, p.youdianBackdrop);
 					if (current instanceof Canvas) ((Canvas) current).refreshLook();
 					d.dismiss();
