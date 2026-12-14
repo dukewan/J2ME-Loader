@@ -626,8 +626,27 @@ public class MicroActivity extends ContextThemeWrapper {
 	private static void focusRow(AlertDialog d, int at) {
 		android.widget.ListView l = d.getListView();
 		if (l == null) return;
-		l.requestFocusFromTouch();
-		l.setSelection(Math.max(0, at));
+		int row = Math.max(0, at);
+		l.setSelection(row);
+		// The dialog's window has no focus yet (and leaving touch mode takes a moment): tried till it's held.
+		Runnable[] hold = new Runnable[1];
+		int[] tries = {0};
+		hold[0] = () -> {
+			if (!d.isShowing() || l.getSelectedItemPosition() >= 0 || tries[0]++ > 12) return;
+			l.requestFocusFromTouch();
+			l.setSelection(row);
+			l.postDelayed(hold[0], 60);
+		};
+		l.postDelayed(hold[0], 60);
+		// A press before that: from the row it opened at.
+		d.setOnKeyListener((x, code, e) -> {
+			if (l.getSelectedItemPosition() >= 0 || e.getAction() != KeyEvent.ACTION_DOWN) return false;
+			int step = code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 0;
+			if (step == 0) return false;
+			l.requestFocusFromTouch();
+			l.setSelection(Math.max(0, Math.min(l.getCount() - 1, row + step)));
+			return true;
+		});
 	}
 
 	private void showPhoneKeyDialog(int row, Map<String, Integer> now) {
