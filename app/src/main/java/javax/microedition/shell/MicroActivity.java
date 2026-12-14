@@ -573,6 +573,7 @@ public class MicroActivity extends ContextThemeWrapper {
 				})
 				.create();
 		pauseDialog.show();
+		focusRow(pauseDialog, 0);
 	}
 
 	/** 按键: each button with the phone key it presses; one picked takes another. Opened at row [at]. */
@@ -618,7 +619,15 @@ public class MicroActivity extends ContextThemeWrapper {
 				})
 				.create();
 		d.show();
-		d.getListView().setSelection(at);
+		focusRow(d, at);
+	}
+
+	/** A list opened with its row [at] held: the pad's first press moves or picks, not only wakes the list. */
+	private static void focusRow(AlertDialog d, int at) {
+		android.widget.ListView l = d.getListView();
+		if (l == null) return;
+		l.requestFocusFromTouch();
+		l.setSelection(Math.max(0, at));
 	}
 
 	private void showPhoneKeyDialog(int row, Map<String, Integer> now) {
@@ -643,6 +652,7 @@ public class MicroActivity extends ContextThemeWrapper {
 				.setOnCancelListener(x -> showKeysDialog(row))
 				.create();
 		d.show();
+		focusRow(d, d.getListView().getCheckedItemPosition());
 	}
 
 	/** The codes the soft keys are sent as: games of different phones expect different ones. */
@@ -651,7 +661,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private void showSoftDialog(int row) {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
 		if (p == null) return;
-		new AlertDialog.Builder(this)
+		AlertDialog list = new AlertDialog.Builder(this)
 				.setTitle("软键没反应，换一种试试")
 				.setSingleChoiceItems(SOFT_CODES, p.youdianSoft, (x, which) -> {
 					changeConfig(c -> c.youdianSoft = which);
@@ -660,6 +670,7 @@ public class MicroActivity extends ContextThemeWrapper {
 				})
 				.setOnCancelListener(x -> showKeysDialog(row))
 				.show();
+		focusRow(list, list.getListView().getCheckedItemPosition());
 	}
 
 	private interface Change {
@@ -685,7 +696,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		return false;
 	}
 
-	/** A game's first run: what the buttons press, at the bottom for a while; it takes no key and no touch. */
+	/** A game's first run: what the buttons press, at the top for a while (a game's soft keys are named at the bottom); it takes no key and no touch. */
 	private void showKeysHint(ProfileModel p) {
 		TextView t = new TextView(this);
 		t.setText(KeyLayout.hint(KeyLayout.effective(allGamesKeys(), p.youdianKeys)));
@@ -696,7 +707,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		t.setPadding(dp(16), dp(8), dp(16), dp(8));
 		t.setBackgroundColor(0xD9000000);
 		FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-				ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+				ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
 		binding.midletFrame.addView(t, at);
 		ui.postDelayed(() -> {
 			binding.midletFrame.removeView(t);
@@ -712,7 +723,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		String[] labels = new String[SIZES.length + 1];
 		labels[0] = "自动（按游戏判断）";
 		for (int i = 0; i < SIZES.length; i++) labels[i + 1] = SIZES[i][0] + " × " + SIZES[i][1];
-		new AlertDialog.Builder(this)
+		AlertDialog list = new AlertDialog.Builder(this)
 				.setTitle("屏幕尺寸（这个游戏会记住）")
 				.setItems(labels, (d, which) -> {
 					File dir = new File(Config.getConfigsDir(), key);
@@ -729,6 +740,7 @@ public class MicroActivity extends ContextThemeWrapper {
 					restart();
 				})
 				.show();
+		focusRow(list, list.getListView().getCheckedItemPosition());
 	}
 
 	/**
@@ -745,7 +757,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		}
 		String[] labels = LOOKS;
 		int now = p.youdianLook;
-		new AlertDialog.Builder(this)
+		AlertDialog list = new AlertDialog.Builder(this)
 				.setTitle(sides ? "两边（这个游戏会记住）" : "画面（这个游戏会记住）")
 				.setSingleChoiceItems(labels, Math.max(0, Math.min(labels.length - 1, now)), (d, which) -> {
 					if (sides) p.youdianBackdrop = which;
@@ -756,6 +768,7 @@ public class MicroActivity extends ContextThemeWrapper {
 					d.dismiss();
 				})
 				.show();
+		focusRow(list, list.getListView().getCheckedItemPosition());
 	}
 
 	private void showSidesDialog(ProfileModel p) {
@@ -767,7 +780,7 @@ public class MicroActivity extends ContextThemeWrapper {
 			labels[BACKDROPS.length + i] = masks.get(i).label();
 			if (p.youdianBackdrop == 2 && masks.get(i).dir.equals(p.youdianMask)) now = BACKDROPS.length + i;
 		}
-		new AlertDialog.Builder(this)
+		AlertDialog list = new AlertDialog.Builder(this)
 				.setTitle("两边（这个游戏会记住）")
 				.setSingleChoiceItems(labels, now, (d, which) -> {
 					PhoneMask mask = null;
@@ -789,6 +802,7 @@ public class MicroActivity extends ContextThemeWrapper {
 					d.dismiss();
 				})
 				.show();
+		focusRow(list, list.getListView().getCheckedItemPosition());
 	}
 
 	/** The game opened again (a new size takes a new process: J2ME Loader's statics are set once). */
