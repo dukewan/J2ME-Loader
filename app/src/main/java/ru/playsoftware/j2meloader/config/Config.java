@@ -33,7 +33,7 @@ import ru.playsoftware.j2meloader.util.FileUtils;
 
 public class Config {
 	/** 游典: games converted by another runtime build are converted again. */
-	public static final String RUNTIME_STAMP = "yd1";
+	public static final String RUNTIME_STAMP = "yd2-freeze" + javax.microedition.shell.freeze.Freezer.VERSION;
 	public static final String DEX_OPT_CACHE_DIR = "dex_opt";
 	public static final String FS_DIR = "/fs/";
 	public static final String MIDLET_CONFIG_FILE = "/config.json";

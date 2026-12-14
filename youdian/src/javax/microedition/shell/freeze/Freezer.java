@@ -302,9 +302,11 @@ public final class Freezer implements Opcodes {
 	/** Null when done; else why this one stays as it was. */
 	private String weave(String owner, MethodNode m) throws AnalyzerException {
 		boolean isStatic = (m.access & ACC_STATIC) != 0;
+		// Its variable 0 used again for something else (obfuscators do): `this` kept in one of its own.
+		boolean ownThis = false;
 		for (AbstractInsnNode n : m.instructions) {
 			if (n.getOpcode() == JSR || n.getOpcode() == RET) return "jsr";
-			if (!isStatic && n.getOpcode() == ASTORE && ((VarInsnNode) n).var == 0) return "writes over this";
+			if (!isStatic && n instanceof VarInsnNode && n.getOpcode() >= ISTORE && ((VarInsnNode) n).var == 0) ownThis = true;
 		}
 		Types types = new Types();
 		Analyzer<BasicValue> z = new Analyzer<BasicValue>(types) {
@@ -373,6 +375,7 @@ public final class Freezer implements Opcodes {
 			m.instructions.insertBefore(e, l);
 		}
 		m.maxLocals += enters.size();
+		int self = ownThis ? m.maxLocals++ : 0;
 
 		LabelNode begin = new LabelNode();
 		LabelNode[] back = new LabelNode[sites.size()];
@@ -417,7 +420,7 @@ public final class Freezer implements Opcodes {
 				tail.add(new VarInsnNode(ALOAD, firstLock + enters.indexOf(code[s.at.locks[i]])));
 				tail.add(new InsnNode(MONITOREXIT));
 			}
-			tail.add(isStatic ? new InsnNode(ACONST_NULL) : new VarInsnNode(ALOAD, 0));
+			tail.add(isStatic ? new InsnNode(ACONST_NULL) : new VarInsnNode(ALOAD, self));
 			tail.add(number(k));
 			tail.add(freeze("left", "(Ljava/lang/Object;I)V"));
 			Type mine = Type.getReturnType(m.desc);
@@ -462,6 +465,10 @@ public final class Freezer implements Opcodes {
 			tail.add(new JumpInsnNode(GOTO, s.label));
 		}
 		InsnList head = new InsnList();
+		if (ownThis) {
+			head.add(new VarInsnNode(ALOAD, 0));
+			head.add(new VarInsnNode(ASTORE, self));
+		}
 		head.add(new FieldInsnNode(GETSTATIC, FREEZE, "any", "Z"));
 		head.add(new JumpInsnNode(IFEQ, begin));
 		head.add(freeze("returning", "()Z"));

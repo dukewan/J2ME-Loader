@@ -25,6 +25,8 @@ import ru.woesss.j2me.jar.Descriptor;
  */
 public final class YoudianInstaller {
 	private static final String SOURCE_FILE = "/source";
+	/** "ok": converted so it can be frozen (即时存档); else why not. */
+	public static final String FREEZE_FILE = "/freeze";
 
 	private YoudianInstaller() {
 	}
@@ -80,6 +82,9 @@ public final class YoudianInstaller {
 		} catch (Throwable e) {
 			FileUtils.deleteDirectory(tmp);
 			throw new ConverterException("Dexing error", e);
+		}
+		try (FileOutputStream out = new FileOutputStream(new File(tmp, FREEZE_FILE))) {
+			out.write((Main.freezeError == null ? "ok" : Main.freezeError).getBytes(StandardCharsets.UTF_8));
 		}
 		FileUtils.copyFileUsingChannel(jar, new File(tmp, Config.MIDLET_RES_FILE));
 		manifest.writeTo(new File(tmp, Config.MIDLET_MANIFEST_FILE));

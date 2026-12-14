@@ -42,6 +42,8 @@ import com.android.dx.rop.cst.CstString;
 import org.microemu.android.asm.AndroidProducer;
 import org.microemu.android.asm.MethodRenamer;
 
+import javax.microedition.shell.freeze.Freezer;
+
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -179,6 +181,11 @@ public class Main {
 
     /** Method renames for this conversion (currently Thread final-method conflicts). */
     private MethodRenamer methodRenamer;
+
+    /** 游典: the game's classes rewritten for 即时存档 ({@link Freezer}), by file name; empty: as they are. */
+    private final java.util.Map<String, byte[]> frozen = new java.util.HashMap<>();
+    /** Whether the last conversion's game can be frozen: null, or why not. */
+    public static String freezeError;
 
     public Main(DxContext context) {
         this.context = context;
@@ -416,12 +423,14 @@ public class Main {
      */
     private MethodRenamer scanClasses(String[] fileNames) {
         MethodRenamer.Builder builder = new MethodRenamer.Builder();
+        java.util.Map<String, byte[]> all = new java.util.LinkedHashMap<>();
         ClassPathOpener.FileNameFilter filter = path -> path.endsWith(".class");
         ClassPathOpener.Consumer consumer = new ClassPathOpener.Consumer() {
             @Override
             public boolean processFileBytes(String name, long lastModified, byte[] bytes) {
                 try {
                     builder.addClass(bytes);
+                    all.put(fixPath(name), bytes);
                 } catch (RuntimeException ignored) {
                     // The main dexing pass will report a broken class file.
                 }
@@ -439,7 +448,34 @@ public class Main {
         for (String fileName : fileNames) {
             new ClassPathOpener(fileName, true, filter, consumer).process();
         }
-        return builder.build();
+        MethodRenamer renamer = builder.build();
+        freeze(all, renamer);
+        return renamer;
+    }
+
+    /** All or none: a game half rewritten wouldn't run. */
+    private void freeze(java.util.Map<String, byte[]> all, MethodRenamer renamer) {
+        frozen.clear();
+        freezeError = null;
+        try {
+            Freezer freezer = new Freezer(Main.class.getClassLoader());
+            for (java.util.Map.Entry<String, byte[]> e : all.entrySet()) {
+                try {
+                    e.setValue(AndroidProducer.instrument(e.getValue(), e.getKey(), renamer));
+                } catch (IllegalArgumentException x) { // not where its name says: the main pass leaves it out too
+                    e.setValue(null);
+                }
+            }
+            all.values().removeAll(java.util.Collections.singleton((byte[]) null));
+            for (byte[] b : all.values()) freezer.add(b);
+            freezer.plan();
+            for (java.util.Map.Entry<String, byte[]> e : all.entrySet()) e.setValue(freezer.rewrite(e.getValue()));
+            frozen.putAll(all);
+            context.out.println("freeze: " + freezer.changed + " methods, left " + freezer.left);
+        } catch (Throwable e) {
+            freezeError = e.toString();
+            context.err.println("freeze: " + e);
+        }
     }
 
     /**
@@ -504,7 +540,8 @@ public class Main {
 
         try {
             // modify byte-code with ASM-java
-            bytes = AndroidProducer.instrument(bytes, name, methodRenamer);
+            byte[] ready = frozen.get(name);
+            bytes = ready != null ? ready : AndroidProducer.instrument(bytes, name, methodRenamer);
 
             new DirectClassFileConsumer(name, bytes, null).call(
                     new ClassParserTask(name, bytes).call());
