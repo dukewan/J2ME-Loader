@@ -132,6 +132,11 @@ public abstract class Canvas extends Displayable {
 	/** 游典's 画面 (0 高清, 1 像素, 2 整数倍) and 两边 (0 blurred picture, 1 black). */
 	private static int youdianLook;
 	private static int youdianBackdrop;
+	/**
+	 * 游典's 旋转画面: 0 as it is; 1 a game that draws lying on its right side (held with the phone turned left,
+	 * most of them), 2 on its left. Landscape games for portrait phones draw so.
+	 */
+	private static int youdianTurn;
 	/** 游典's 手机壳 mask, when 两边 is 2. */
 	private static volatile javax.microedition.shell.PhoneMask phoneMask;
 
@@ -196,6 +201,10 @@ public abstract class Canvas extends Displayable {
 	public static void setYoudianLook(int look, int backdrop) {
 		youdianLook = look;
 		youdianBackdrop = backdrop;
+	}
+
+	public static void setYoudianTurn(int turn) {
+		youdianTurn = turn;
 	}
 
 	public static void setPhoneMask(javax.microedition.shell.PhoneMask mask) {
@@ -460,21 +469,23 @@ public abstract class Canvas extends Displayable {
 		 * We turn the size of the canvas into the size of the image
 		 * that will be displayed on the screen of the device.
 		 */
+		// 游典's 旋转画面: the picture as it's shown, a quarter turned
+		int w = youdianTurn == 0 ? width : height, h = youdianTurn == 0 ? height : width;
 		int scaleRatio = Canvas.scaleRatio;
 		switch (scaleType) {
 			case 0:
 				// without scaling
-				onWidth = width;
-				onHeight = height;
+				onWidth = w;
+				onHeight = h;
 				break;
 			case 1:
 				// try to fit in width
 				onWidth = displayWidth;
-				onHeight = height * displayWidth / width;
+				onHeight = h * displayWidth / w;
 				if (onHeight > scaledDisplayHeight) {
 					// if height is too big, then fit in height
 					onHeight = scaledDisplayHeight;
-					onWidth = width * scaledDisplayHeight / height;
+					onWidth = w * scaledDisplayHeight / h;
 				}
 				if (scaleRatio > 100) {
 					scaleRatio = 100;
@@ -495,9 +506,9 @@ public abstract class Canvas extends Displayable {
 		onHeight = onHeight * scaleRatio / 100;
 		if (youdianLook == 2 && scaleType == 1) {
 			// 整数倍: the largest whole multiple that fits
-			int k = Math.max(1, Math.min(displayWidth / width, scaledDisplayHeight / height));
-			onWidth = width * k;
-			onHeight = height * k;
+			int k = Math.max(1, Math.min(displayWidth / w, scaledDisplayHeight / h));
+			onWidth = w * k;
+			onHeight = h * k;
 		}
 
 		switch (Canvas.screenGravity) {
@@ -534,7 +545,7 @@ public abstract class Canvas extends Displayable {
 		 * calculate the current height
 		 */
 		float softBarHeight = softBar.bounds.height();
-		if (softBarHeight > 0) {
+		if (softBarHeight > 0 && youdianTurn == 0) {
 			float scaleY = (float) onHeight / height;
 			height = (int) (height - softBarHeight / scaleY);
 			onHeight -= softBarHeight;
@@ -565,7 +576,7 @@ public abstract class Canvas extends Displayable {
 			float gb = 1.0f - 2.0f * virtualScreen.bottom / displayHeight;
 			float th = (float) height / offscreen.getBitmap().getHeight();
 			float tw = (float) width / offscreen.getBitmap().getWidth();
-			renderer.setPicture(width, height, (float) onWidth / width, (float) onHeight / height,
+			renderer.setPicture(width, height, (float) onWidth / w, (float) onHeight / h,
 					onWidth < displayWidth - 1 || onHeight < displayHeight - 1);
 			renderer.setWindow(onX, onY, onWidth, onHeight);
 			renderer.updateSize(gl, gt, gr, gb, th, tw);
@@ -579,7 +590,9 @@ public abstract class Canvas extends Displayable {
 	 * @param x the pointer coordinate on the real screen
 	 * @return the corresponding pointer coordinate on the virtual screen
 	 */
-	private float convertPointerX(float x) {
+	private float convertPointerX(float x, float y) {
+		if (youdianTurn == 1) return (1 - (y - onY) / onHeight) * width;
+		if (youdianTurn == 2) return (y - onY) / onHeight * width;
 		return (x - onX) * width / onWidth;
 	}
 
@@ -589,7 +602,9 @@ public abstract class Canvas extends Displayable {
 	 * @param y the pointer coordinate on the real screen
 	 * @return the corresponding pointer coordinate on the virtual screen
 	 */
-	private float convertPointerY(float y) {
+	private float convertPointerY(float x, float y) {
+		if (youdianTurn == 1) return (x - onX) / onWidth * height;
+		if (youdianTurn == 2) return (1 - (x - onX) / onWidth) * height;
 		return (y - onY) * height / onHeight;
 	}
 
@@ -1046,6 +1061,26 @@ public abstract class Canvas extends Displayable {
 			}
 		}
 
+		/** The four corners l t r b of the screen, the picture's part u0 v0 – u1 v1 on them, turned as 旋转画面 says. */
+		private void corners(FloatBuffer q, float l, float t, float r, float b, float u0, float v0, float u1, float v1) {
+			if (youdianTurn == 1) { // the picture's right edge on top
+				q.put(l).put(t).put(u1).put(v0);
+				q.put(l).put(b).put(u0).put(v0);
+				q.put(r).put(t).put(u1).put(v1);
+				q.put(r).put(b).put(u0).put(v1);
+			} else if (youdianTurn == 2) { // its left edge on top
+				q.put(l).put(t).put(u0).put(v1);
+				q.put(l).put(b).put(u1).put(v1);
+				q.put(r).put(t).put(u0).put(v0);
+				q.put(r).put(b).put(u1).put(v0);
+			} else {
+				q.put(l).put(t).put(u0).put(v0);
+				q.put(l).put(b).put(u0).put(v1);
+				q.put(r).put(t).put(u1).put(v0);
+				q.put(r).put(b).put(u1).put(v1);
+			}
+		}
+
 		/** A rectangle of the screen (pixels, from the top left) with [p], texture coordinates u0 v0 – u1 v1. */
 		private void quad(ShaderProgram p, float x, float y, float w, float h, float u0, float v0, float u1, float v1) {
 			float l = 2f * x / viewW - 1f, r = 2f * (x + w) / viewW - 1f;
@@ -1115,6 +1150,7 @@ public abstract class Canvas extends Displayable {
 			// The part of the picture that covers the screen with its shape kept.
 			float u0 = 0, u1 = tw, v0 = 0, v1 = th;
 			float picAspect = (float) picW / picH, viewAspect = (float) viewW / viewH;
+			if (youdianTurn != 0) viewAspect = 1 / viewAspect; // in the picture's own directions
 			if (viewAspect > picAspect) {
 				float r = picAspect / viewAspect;
 				v0 = th * (0.5f - r / 2);
@@ -1125,10 +1161,7 @@ public abstract class Canvas extends Displayable {
 				u1 = tw * (0.5f + r / 2);
 			}
 			coverVbo.rewind();
-			coverVbo.put(-1).put(1).put(u0).put(v0);
-			coverVbo.put(-1).put(-1).put(u0).put(v1);
-			coverVbo.put(1).put(1).put(u1).put(v0);
-			coverVbo.put(1).put(-1).put(u1).put(v1);
+			corners(coverVbo, -1, 1, 1, -1, u0, v0, u1, v1);
 			glBindFramebuffer(GL_FRAMEBUFFER, smallFbo[0]);
 			glViewport(0, 0, smallW, smallH);
 			blur.use();
@@ -1185,10 +1218,7 @@ public abstract class Canvas extends Displayable {
 			synchronized (vbo) {
 				FloatBuffer vertex_bg = vbo;
 				vertex_bg.rewind();
-				vertex_bg.put(gl).put(gt).put(0.0f).put(0.0f);// lt
-				vertex_bg.put(gl).put(gb).put(0.0f).put(  th);// lb
-				vertex_bg.put(gr).put(gt).put(  tw).put(0.0f);// rt
-				vertex_bg.put(gr).put(gb).put(  tw).put(  th);// rb
+				corners(vertex_bg, gl, gt, gr, gb, 0, 0, tw, th);
 				this.tw = tw;
 				this.th = th;
 			}
@@ -1383,8 +1413,8 @@ public abstract class Canvas extends Displayable {
 						overlay.pointerPressed(id, x, y);
 					}
 					if (touchInput && virtualScreen.contains(x, y)) {
-						int cX = Math.round(convertPointerX(x));
-						int cY = Math.round(convertPointerY(y));
+						int cX = Math.round(convertPointerX(x, y));
+						int cY = Math.round(convertPointerY(x, y));
 						if (id < 20) {
 							lastPointerPos[id][0] = cX;
 							lastPointerPos[id][1] = cY;
@@ -1408,8 +1438,8 @@ public abstract class Canvas extends Displayable {
 								overlay.pointerDragged(id, x, y);
 							}
 							if (touchInput && virtualScreen.contains(x, y)) {
-								int cX = Math.round(convertPointerX(x));
-								int cY = Math.round(convertPointerY(y));
+								int cX = Math.round(convertPointerX(x, y));
+								int cY = Math.round(convertPointerY(x, y));
 								if (id < 20) {
 									int oX = lastPointerPos[id][0];
 									int oY = lastPointerPos[id][1];
@@ -1435,8 +1465,8 @@ public abstract class Canvas extends Displayable {
 							overlay.pointerDragged(id, x, y);
 						}
 						if (touchInput && virtualScreen.contains(x, y)) {
-							int cX = Math.round(convertPointerX(x));
-							int cY = Math.round(convertPointerY(y));
+							int cX = Math.round(convertPointerX(x, y));
+							int cY = Math.round(convertPointerY(x, y));
 							if (id < 20) {
 								int oX = lastPointerPos[id][0];
 								int oY = lastPointerPos[id][1];
@@ -1467,8 +1497,8 @@ public abstract class Canvas extends Displayable {
 						overlay.pointerReleased(id, x, y);
 					}
 					if (touchInput && virtualScreen.contains(x, y)) {
-						int cX = Math.round(convertPointerX(x));
-						int cY = Math.round(convertPointerY(y));
+						int cX = Math.round(convertPointerX(x, y));
+						int cY = Math.round(convertPointerY(x, y));
 						lastPointerPos[id][0] = cX;
 						lastPointerPos[id][1] = cY;
 						Display.postEvent(CanvasEvent.getInstance(Canvas.this,

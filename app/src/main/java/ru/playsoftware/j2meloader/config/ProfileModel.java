@@ -107,6 +107,10 @@ public class ProfileModel {
 	@SerializedName("YoudianSoftFound")
 	public int youdianSoftFound;
 
+	/** 游典's 旋转画面: 0 no, 1 / 2 the picture turned left / right (Canvas.youdianTurn), the D-pad with it. */
+	@SerializedName("YoudianTurn")
+	public int youdianTurn;
+
 	/** The line of what the buttons press was shown on the game's first run. */
 	@SerializedName("YoudianKeysShown")
 	public boolean youdianKeysShown;

@@ -257,6 +257,7 @@ public class MicroLoader {
 			Canvas.setFilterBitmap(params.screenFilter);
 			PhoneMask mask = params.youdianBackdrop == 2 ? PhoneMask.load(params.youdianMask) : null;
 			Canvas.setPhoneMask(mask);
+			Canvas.setYoudianTurn(params.youdianTurn);
 			// A 手机壳 gone (uninstalled): the blurred picture.
 			Canvas.setYoudianLook(params.youdianLook, params.youdianBackdrop == 2 && mask == null ? 0 : params.youdianBackdrop);
 			EventQueue.setImmediate(params.immediateMode);

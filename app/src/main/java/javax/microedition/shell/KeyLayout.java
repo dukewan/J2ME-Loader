@@ -114,14 +114,24 @@ public final class KeyLayout {
 		}
 	}
 
-	/** [m] as the runtime's table of Android key codes. */
-	public static SparseIntArray table(Map<String, Integer> m) {
+	/**
+	 * [m] as the runtime's table of Android key codes. [turn]: the picture turned (旋转画面) — the phone was held
+	 * on its side for such a game, so up on the pad is the key that was on top then.
+	 */
+	public static SparseIntArray table(Map<String, Integer> m, int turn) {
 		SparseIntArray t = new SparseIntArray();
+		if (turn != 0) {
+			m = new HashMap<>(m);
+			m.put("rup", turned(m.get("rup"), turn));
+			m.put("rdown", turned(m.get("rdown"), turn));
+			m.put("rleft", turned(m.get("rleft"), turn));
+			m.put("rright", turned(m.get("rright"), turn));
+		}
 		boolean numbers = m.get(DPAD) == NUMBERS;
-		t.put(KeyEvent.KEYCODE_DPAD_UP, numbers ? Canvas.KEY_NUM2 : Canvas.KEY_UP);
-		t.put(KeyEvent.KEYCODE_DPAD_DOWN, numbers ? Canvas.KEY_NUM8 : Canvas.KEY_DOWN);
-		t.put(KeyEvent.KEYCODE_DPAD_LEFT, numbers ? Canvas.KEY_NUM4 : Canvas.KEY_LEFT);
-		t.put(KeyEvent.KEYCODE_DPAD_RIGHT, numbers ? Canvas.KEY_NUM6 : Canvas.KEY_RIGHT);
+		t.put(KeyEvent.KEYCODE_DPAD_UP, turned(numbers ? Canvas.KEY_NUM2 : Canvas.KEY_UP, turn));
+		t.put(KeyEvent.KEYCODE_DPAD_DOWN, turned(numbers ? Canvas.KEY_NUM8 : Canvas.KEY_DOWN, turn));
+		t.put(KeyEvent.KEYCODE_DPAD_LEFT, turned(numbers ? Canvas.KEY_NUM4 : Canvas.KEY_LEFT, turn));
+		t.put(KeyEvent.KEYCODE_DPAD_RIGHT, turned(numbers ? Canvas.KEY_NUM6 : Canvas.KEY_RIGHT, turn));
 		put(t, m, "a", KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER);
 		// Some gamepads' B is BACK: never J2ME Loader's options menu.
 		put(t, m, "b", KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK);
@@ -140,6 +150,15 @@ public final class KeyLayout {
 		put(t, m, "rleft", KeyMapper.AXIS_RIGHT_STICK_LEFT);
 		put(t, m, "rright", KeyMapper.AXIS_RIGHT_STICK_RIGHT);
 		return t;
+	}
+
+	/** The direction key that lies where [key] was once the phone is on its side ([turn] as Canvas.youdianTurn). */
+	private static int turned(int key, int turn) {
+		if (turn == 0) return key;
+		int[][] rounds = {{Canvas.KEY_UP, Canvas.KEY_RIGHT, Canvas.KEY_DOWN, Canvas.KEY_LEFT},
+				{Canvas.KEY_NUM2, Canvas.KEY_NUM6, Canvas.KEY_NUM8, Canvas.KEY_NUM4}};
+		for (int[] r : rounds) for (int i = 0; i < 4; i++) if (r[i] == key) return r[(i + (turn == 1 ? 1 : 3)) % 4];
+		return key;
 	}
 
 	private static void put(SparseIntArray t, Map<String, Integer> m, String button, int... codes) {

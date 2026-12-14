@@ -249,7 +249,7 @@ public class MicroActivity extends ContextThemeWrapper {
 			}
 			changed = true;
 		}
-		params.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), params.youdianKeys));
+		params.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), params.youdianKeys), params.youdianTurn);
 		if (changed) {
 			//noinspection ResultOfMethodCallIgnored
 			dir.mkdirs();
@@ -322,7 +322,7 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	/** The buttons and the soft keys' codes as [p] and the member's own layout have them, from now on. */
 	private void applyKeys(ProfileModel p) {
-		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys));
+		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
 		KeyMapper.setKeyMapping(p);
 		KeyMapper.setMotorolaSoft((p.youdianSoft == 0 ? p.youdianSoftFound : p.youdianSoft) == 2);
 	}
@@ -567,15 +567,16 @@ public class MicroActivity extends ContextThemeWrapper {
 			if (p != null) size = "屏幕尺寸（现在 " + p.screenWidth + "×" + p.screenHeight + "）";
 		} catch (Throwable ignored) {
 		}
-		String[] items = {"继续游戏", "按键", size, "画面", "两边", "退出游戏"};
+		String[] items = {"继续游戏", "按键", size, "旋转画面", "画面", "两边", "退出游戏"};
 		pauseDialog = new AlertDialog.Builder(this)
 				.setTitle(appName)
 				.setItems(items, (d, which) -> {
 					if (which == 1) showKeysDialog(0);
 					else if (which == 2) showSizeDialog();
-					else if (which == 3) showLookDialog(false);
-					else if (which == 4) showLookDialog(true);
-					else if (which == 5) exit();
+					else if (which == 3) showTurnDialog();
+					else if (which == 4) showLookDialog(false);
+					else if (which == 5) showLookDialog(true);
+					else if (which == 6) exit();
 				})
 				.create();
 		pauseDialog.show();
@@ -707,7 +708,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
 		if (p == null) return;
 		change.on(p);
-		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys));
+		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
 		ProfilesManager.saveConfig(p);
 		releaseKeys();
 		applyKeys(p);
@@ -742,6 +743,22 @@ public class MicroActivity extends ContextThemeWrapper {
 			c.youdianKeysShown = true;
 			ProfilesManager.saveConfig(c);
 		}, 9000);
+	}
+
+	/** 旋转画面: a landscape game of a portrait phone draws lying on its side: stood up, and as large as the screen. */
+	private void showTurnDialog() {
+		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (p == null) return;
+		AlertDialog list = new AlertDialog.Builder(this)
+				.setTitle("旋转画面（画面躺着的横屏游戏，方向键跟着转）")
+				.setSingleChoiceItems(new String[]{"不旋转", "向左转", "向右转"}, p.youdianTurn, (d, which) -> {
+					Canvas.setYoudianTurn(which);
+					changeConfig(c -> c.youdianTurn = which);
+					if (current instanceof Canvas) ((Canvas) current).refreshLook();
+					d.dismiss();
+				})
+				.show();
+		focusRow(list, p.youdianTurn);
 	}
 
 	private void showSizeDialog() {
