@@ -172,7 +172,7 @@ public final class KeyLayout {
 	}
 
 	/** The direction key that lies where [key] was once the phone is on its side ([turn] as Canvas.youdianTurn). */
-	private static int turned(int key, int turn) {
+	static int turned(int key, int turn) {
 		if (turn == 0) return key;
 		int[][] rounds = {{Canvas.KEY_UP, Canvas.KEY_RIGHT, Canvas.KEY_DOWN, Canvas.KEY_LEFT},
 				{Canvas.KEY_NUM2, Canvas.KEY_NUM6, Canvas.KEY_NUM8, Canvas.KEY_NUM4}};

@@ -238,6 +238,24 @@ public class MicroActivity extends ContextThemeWrapper {
 		ui.postDelayed(this::checkProbe, 1000);
 	}
 
+	/** Phone keys held on the lower screen's keypad (the key as the game gets it → since when, last repeated). */
+	private final java.util.concurrent.ConcurrentHashMap<Integer, long[]> onPhone = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** A key of the phone keypad on a second screen (Canvas.KEY_*); the arrows turned with the picture. */
+	public void phoneKey(int key, boolean down) {
+		int k = KeyLayout.turned(key, turnNow);
+		Canvas c = shown;
+		if (down) {
+			if (c == null) return;
+			long now = SystemClock.uptimeMillis();
+			onPhone.put(k, new long[]{now, now});
+			c.postKeyPressed(k);
+		} else if (onPhone.remove(k) != null && c != null) {
+			c.postKeyReleased(k);
+		}
+	}
+
+	private volatile int turnNow;
 	private boolean touching;
 
 	/**
@@ -271,6 +289,13 @@ public class MicroActivity extends ContextThemeWrapper {
 			}
 		}
 		heldBits = bits;
+		for (Map.Entry<Integer, long[]> e : onPhone.entrySet()) {
+			long[] t = e.getValue();
+			if (now - t[0] > 400 && now - t[1] > 50) {
+				c.postKeyRepeated(e.getKey());
+				t[1] = now;
+			}
+		}
 		return c.takeFrame(out, size, any);
 	}
 
@@ -496,6 +521,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private void applyKeys(ProfileModel p) {
 		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
 		KeyMapper.setKeyMapping(p);
+		turnNow = p.youdianTurn;
 		phoneKeys = KeyLayout.forPlayer(p.youdianNumbers, p.youdianTurn);
 		KeyMapper.setMotorolaSoft((p.youdianSoft == 0 ? p.youdianSoftFound : p.youdianSoft) == 2);
 	}
