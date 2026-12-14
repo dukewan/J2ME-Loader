@@ -146,7 +146,9 @@ public class MicroActivity extends ContextThemeWrapper {
 	private int heldBits;
 	private final long[] heldSince = new long[24], repeatedAt = new long[24];
 	private volatile long lastRun;
-	private boolean resting;
+	private volatile boolean resting;
+	private volatile byte[] atRest;
+	private final java.util.concurrent.ExecutorService turns = java.util.concurrent.Executors.newSingleThreadExecutor();
 	private volatile boolean gone;
 
 	public boolean isInPlayer() {
@@ -172,14 +174,19 @@ public class MicroActivity extends ContextThemeWrapper {
 			resting = rest;
 			visible = !rest;
 			javax.microedition.media.MasterVolume.set(rest ? 0 : volume);
-			Canvas c = shown;
-			if (rest) {
-				if (c != null) c.postHide();
-				MidletThread.pauseApp();
-			} else {
-				MidletThread.resumeApp();
-				if (c != null) c.postShow();
-			}
+			turns.execute(() -> {
+				Canvas c = shown;
+				if (rest) {
+					// 即时存档: as it plays, before it is told of a pause (many put up a 「暂停」 of their own then).
+					atRest = capture(400);
+					if (c != null) c.postHide();
+					MidletThread.pauseApp();
+				} else {
+					atRest = null;
+					MidletThread.resumeApp();
+					if (c != null) c.postShow();
+				}
+			});
 		}
 		ui.postDelayed(this::watchRuns, 150);
 	}
@@ -366,13 +373,18 @@ public class MicroActivity extends ContextThemeWrapper {
 	}
 
 	/** The game as it stands, or null ({@link #stateWhy}). On the player's thread. */
-	public synchronized byte[] saveState() {
+	public byte[] saveState() {
+		byte[] kept = resting ? atRest : null;
+		return kept != null ? kept : capture(2000);
+	}
+
+	private synchronized byte[] capture(int ms) {
 		long t0 = SystemClock.uptimeMillis();
 		try {
 			if (gone || MidletThread.midlet() == null) throw new java.io.IOException("not started");
 			if (!canFreeze()) throw new java.io.IOException("not converted for it");
 			if (current != null && !(current instanceof Canvas)) throw new java.io.IOException("a list or a form is up");
-			if (!Freeze.stop(2000)) throw new java.io.IOException("can't be stopped: " + Freeze.why());
+			if (!Freeze.stop(ms)) throw new java.io.IOException("can't be stopped: " + Freeze.why());
 			try {
 				State.Head h = new State.Head();
 				h.midlet = MidletThread.midlet();
@@ -440,11 +452,14 @@ public class MicroActivity extends ContextThemeWrapper {
 			runOnUiThread(() -> {
 				if (old != null) old.detachRestored();
 				if (shown != null) shown.attachRestored();
-				// Saved at the player's menu the game was told of it, as by a call; here it plays.
-				if (!resting) {
-					MidletThread.resumeApp();
-					if (shown != null && !shown.isShown()) shown.postShow();
-				}
+				// It plays at once (the menu goes away with it; staying, the game rests again in a moment).
+				resting = false;
+				visible = true;
+				atRest = null;
+				lastRun = SystemClock.uptimeMillis();
+				javax.microedition.media.MasterVolume.set(volume);
+				MidletThread.resumeApp(); // (nothing to one that wasn't paused)
+				if (shown != null && !shown.isShown()) shown.postShow();
 			});
 			Log.e(TAG, "state loaded in " + (SystemClock.uptimeMillis() - t0) + " ms");
 			stateWhy = null;
