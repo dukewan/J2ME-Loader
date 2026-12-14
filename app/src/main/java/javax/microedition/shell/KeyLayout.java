@@ -154,12 +154,14 @@ public final class KeyLayout {
 
 	/**
 	 * In 游典's player: its buttons by their libretro number (0 B … 15 R3), then the right stick's eight ways as
-	 * the phone's keypad lies — up-left 1, up 2 … down-right 9 (pressed in, 5) — so it needs no learning. Which
+	 * the phone's keypad lies — up-left 1, up 2 … down-right 9 (pressed in, 5) — so it needs no learning.
+	 * The face buttons are the phone's keys that do things (确定, the soft keys, 清除), the numbers the stick's and the
+	 * shoulders' (the owner's own layout, 12-13: 1 and 3 on X and Y were what had to be remembered). Which
 	 * of the handheld's buttons is which of these is the player's own 按键映射.
 	 */
-	private static final int[] PLAYER = {Canvas.KEY_SOFT_RIGHT, Canvas.KEY_NUM3, Canvas.KEY_NUM0, Canvas.KEY_SOFT_LEFT,
-			Canvas.KEY_UP, Canvas.KEY_DOWN, Canvas.KEY_LEFT, Canvas.KEY_RIGHT, Canvas.KEY_FIRE, Canvas.KEY_NUM1,
-			Canvas.KEY_NUM7, Canvas.KEY_NUM9, Canvas.KEY_STAR, Canvas.KEY_POUND, Canvas.KEY_CLEAR, Canvas.KEY_NUM5,
+	private static final int[] PLAYER = {Canvas.KEY_SOFT_RIGHT, Canvas.KEY_SOFT_LEFT, Canvas.KEY_NUM0, Canvas.KEY_SOFT_LEFT,
+			Canvas.KEY_UP, Canvas.KEY_DOWN, Canvas.KEY_LEFT, Canvas.KEY_RIGHT, Canvas.KEY_FIRE, Canvas.KEY_CLEAR,
+			Canvas.KEY_NUM1, Canvas.KEY_NUM3, Canvas.KEY_STAR, Canvas.KEY_POUND, Canvas.KEY_CLEAR, Canvas.KEY_NUM5,
 			Canvas.KEY_NUM1, Canvas.KEY_NUM2, Canvas.KEY_NUM3, Canvas.KEY_NUM4, Canvas.KEY_NUM6, Canvas.KEY_NUM7,
 			Canvas.KEY_NUM8, Canvas.KEY_NUM9};
 
