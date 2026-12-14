@@ -302,7 +302,9 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 		} else if (volume >= 100) {
 			return 1.0f;
 		}
-		return (float) (1 - (Math.log(100 - volume) / Math.log(100)));
+		// 游典: as the number says. J2ME Loader's curve made a game's usual 50 a seventh as loud (-16 dB), its 30 a
+		// thirteenth: MIDI music, quiet as it is, was not to be heard.
+		return volume / 100f;
 	}
 
 	@Override
