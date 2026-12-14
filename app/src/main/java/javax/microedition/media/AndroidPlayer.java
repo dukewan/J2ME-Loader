@@ -111,7 +111,7 @@ public class AndroidPlayer extends MediaPlayer implements MasterVolume.Sound {
 				super.setLooping(looping);
 				super.seekTo(timePos);
 			} catch (IOException e) {
-				e.printStackTrace();
+				android.util.Log.e("YoudianJ2me", "sound not played: " + path, e);
 			}
 			loaded = true;
 		}

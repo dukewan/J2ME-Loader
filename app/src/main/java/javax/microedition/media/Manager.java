@@ -19,6 +19,7 @@
 package javax.microedition.media;
 
 import android.Manifest;
+import android.util.Log;
 import android.webkit.MimeTypeMap;
 
 import java.io.IOException;
@@ -111,11 +112,24 @@ public class Manager {
 			}
 		}
 		String[] supportedTypes = getSupportedContentTypes(null);
-		if (type != null && Arrays.asList(supportedTypes).contains(type.toLowerCase(Locale.ROOT))) {
+		if (type != null && Arrays.asList(supportedTypes).contains(type.toLowerCase(Locale.ROOT)) || isSound(datasource)) {
 			return new MicroPlayer(datasource);
 		} else {
+			Log.e("YoudianJ2me", "sound not played: type " + type);
 			return new BasePlayer();
 		}
+	}
+
+	/** 游典: a sound by its first bytes, whatever the game calls it (audio/mid, audio/unknow, nothing at all). */
+	private static boolean isSound(DataSource source) {
+		byte[] b = new byte[5];
+		try (java.io.FileInputStream in = new java.io.FileInputStream(source.getLocator())) {
+			if (in.read(b) < 5) return false;
+		} catch (IOException e) {
+			return false;
+		}
+		String s = new String(b, java.nio.charset.StandardCharsets.ISO_8859_1);
+		return s.startsWith("MThd") || s.startsWith("RIFF") || s.startsWith("#!AMR") || s.startsWith("ID3");
 	}
 
 	public static String[] getSupportedContentTypes(String str) {
