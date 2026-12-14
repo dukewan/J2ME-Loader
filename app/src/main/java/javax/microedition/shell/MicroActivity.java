@@ -140,9 +140,9 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private boolean inPlayer;
 	private volatile Canvas shown;
-	private volatile int[] phoneKeys = new int[20];
+	private volatile int[] phoneKeys = new int[24];
 	private int heldBits;
-	private final long[] heldSince = new long[20], repeatedAt = new long[20];
+	private final long[] heldSince = new long[24], repeatedAt = new long[24];
 	private volatile long lastRun;
 	private boolean resting;
 	private volatile boolean gone;
@@ -169,6 +169,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (rest != resting && started) {
 			resting = rest;
 			visible = !rest;
+			javax.microedition.media.MasterVolume.set(rest ? 0 : volume);
 			Canvas c = shown;
 			if (rest) {
 				if (c != null) c.postHide();
@@ -181,26 +182,90 @@ public class MicroActivity extends ContextThemeWrapper {
 		ui.postDelayed(this::watchRuns, 150);
 	}
 
-	/** One frame of the player: [bits] its buttons (KeyLayout.forPlayer); true when [out] has a new picture. */
-	public boolean frame(int bits, java.nio.ByteBuffer out, int[] size, boolean any) {
+	private volatile float volume = 1;
+
+	/** The player's 游戏音量 (0–1). */
+	public void setVolume(float v) {
+		volume = v;
+		if (!resting) javax.microedition.media.MasterVolume.set(v);
+	}
+
+	/** What the player's menu shows of the game's own settings: "turn" 0–2, "size" w×h, "auto" 1/0, "dpad" 1 numbers, "soft" 0–2. */
+	public String setting(String name) {
+		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (p == null) return "";
+		switch (name) {
+			case "turn": return String.valueOf(p.youdianTurn);
+			case "size": return p.screenWidth + "×" + p.screenHeight;
+			case "dpad": return p.youdianNumbers ? "1" : "0";
+			case "soft": return String.valueOf(p.youdianSoft);
+			default: return "";
+		}
+	}
+
+	/** One of them changed in the player's menu: kept for this game, and taken at once. "size": "" the game's own, found again. */
+	public void setSetting(String name, String value) {
+		changeConfig(p -> {
+			switch (name) {
+				case "turn": p.youdianTurn = Integer.parseInt(value); break;
+				case "dpad": p.youdianNumbers = value.equals("1"); break;
+				case "soft": p.youdianSoft = Integer.parseInt(value); break;
+				case "size":
+					if (value.isEmpty()) {
+						knownSize(p);
+					} else {
+						String[] wh = value.split("×");
+						p.screenWidth = Integer.parseInt(wh[0]);
+						p.screenHeight = Integer.parseInt(wh[1]);
+						p.youdianSizeAuto = false;
+					}
+					Displayable.setVirtualSize(p.screenWidth, p.screenHeight);
+					break;
+				default:
+			}
+			Canvas.setYoudianTurn(p.youdianTurn);
+		});
+		Canvas c = shown;
+		if (c == null) return;
+		c.refreshLook();
+		if (name.equals("size")) c.sizeChanged();
+		if (name.equals("size") && value.isEmpty()) startProbe();
+	}
+
+	private void startProbe() {
+		SizeProbe.start();
+		probeStart = SystemClock.uptimeMillis();
+		ui.postDelayed(this::checkProbe, 1000);
+	}
+
+	private boolean touching;
+
+	/**
+	 * One frame of the player: [bits] its buttons (KeyLayout.forPlayer), a finger at [px], [py] (thousandths of
+	 * the picture as it is shown) when [down]; true when [out] has a new picture.
+	 */
+	public boolean frame(int bits, int px, int py, boolean down, java.nio.ByteBuffer out, int[] size, boolean any) {
 		long now = SystemClock.uptimeMillis();
 		lastRun = now;
 		Canvas c = shown;
 		if (c == null) {
 			heldBits = 0;
+			touching = false;
 			return false;
 		}
+		if (down || touching) c.playerTouch(px, py, down, touching);
+		touching = down;
 		int[] keys = phoneKeys;
 		for (int i = 0; i < keys.length; i++) {
 			int bit = 1 << i;
-			boolean down = (bits & bit) != 0, was = (heldBits & bit) != 0;
+			boolean on = (bits & bit) != 0, was = (heldBits & bit) != 0;
 			if (keys[i] == 0) continue;
-			if (down && !was) {
+			if (on && !was) {
 				c.postKeyPressed(keys[i]);
 				heldSince[i] = repeatedAt[i] = now;
-			} else if (!down && was) {
+			} else if (!on && was) {
 				c.postKeyReleased(keys[i]);
-			} else if (down && now - heldSince[i] > 400 && now - repeatedAt[i] > 50) {
+			} else if (on && now - heldSince[i] > 400 && now - repeatedAt[i] > 50) {
 				c.postKeyRepeated(keys[i]);
 				repeatedAt[i] = now;
 			}
@@ -212,6 +277,11 @@ public class MicroActivity extends ContextThemeWrapper {
 	/** A list, a form or a text box of the game's is up (Android's own views): the pad is theirs. */
 	public boolean formUp() {
 		return inPlayer && current != null && !(current instanceof Canvas);
+	}
+
+	/** B (right) or Start (left) on a list or a form: its commands. */
+	public void formSoft(boolean left) {
+		if (current != null) current.pressSoft(left);
 	}
 
 	public boolean isGone() {
@@ -420,7 +490,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private void applyKeys(ProfileModel p) {
 		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
 		KeyMapper.setKeyMapping(p);
-		phoneKeys = KeyLayout.forPlayer(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
+		phoneKeys = KeyLayout.forPlayer(p.youdianNumbers, p.youdianTurn);
 		KeyMapper.setMotorolaSoft((p.youdianSoft == 0 ? p.youdianSoftFound : p.youdianSoft) == 2);
 	}
 
@@ -457,12 +527,8 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private void launch(String clazz) {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
-		if (p != null && p.youdianSizeAuto) {
-			SizeProbe.start();
-			probeStart = SystemClock.uptimeMillis();
-			ui.postDelayed(this::checkProbe, 1000);
-		}
-		if (p != null && !p.youdianKeysShown && hasGamepad()) showKeysHint(p);
+		if (p != null && p.youdianSizeAuto) startProbe();
+		if (!inPlayer && p != null && !p.youdianKeysShown && hasGamepad()) showKeysHint(p);
 		MidletThread.create(microLoader, clazz);
 		started = true;
 		visible = true;
@@ -501,7 +567,10 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (change && inPlayer) {
 			// Told by how the game draws, whatever the canvas: the canvas to it at once.
 			Displayable.setVirtualSize(d[0], d[1]);
-			if (shown != null) shown.refreshLook();
+			if (shown != null) {
+				shown.refreshLook();
+				shown.sizeChanged();
+			}
 			return;
 		}
 		if (change) {

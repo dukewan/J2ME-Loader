@@ -47,7 +47,7 @@ import javax.microedition.media.tone.ToneSequence;
 import ru.woesss.j2me.mmapi.control.MIDIControlImpl;
 import ru.woesss.j2me.mmapi.protocol.device.DeviceMetaData;
 
-class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, ToneControl {
+class SynthPlayer extends BasePlayer2 implements javax.microedition.media.MasterVolume.Sound, VolumeControl, PanControl, ToneControl {
 	private static final String TAG = SynthPlayer.class.getSimpleName();
 
 	private final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -117,6 +117,8 @@ class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, Tone
 				Log.w(TAG, "prefetch: update metadata failed", e);
 			}
 			library.prefetch(handle);
+			javax.microedition.media.MasterVolume.add(this);
+			applyVolume();
 			state = PREFETCHED;
 		}
 	}
@@ -384,6 +386,11 @@ class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, Tone
 		super.finalize();
 	}
 
+	@Override
+	public void applyVolume() {
+		if (!mute && handle != 0) updateVolume();
+	}
+
 	private void updateVolume() {
 		float gain = volumeToGain(volume);
 		if (pan == 0) {
@@ -399,8 +406,8 @@ class SynthPlayer extends BasePlayer2 implements VolumeControl, PanControl, Tone
 		if (volume <= 0) {
 			return 0.0f;
 		} else if (volume >= 100) {
-			return 1.0f;
+			return javax.microedition.media.MasterVolume.get();
 		}
-		return (float) (1 - (Math.log(100 - volume) / Math.log(100)));
+		return (float) (1 - (Math.log(100 - volume) / Math.log(100))) * javax.microedition.media.MasterVolume.get();
 	}
 }

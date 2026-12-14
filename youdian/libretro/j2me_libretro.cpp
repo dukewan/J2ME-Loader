@@ -4,8 +4,10 @@
 // so the player is given silence to keep time by. No save states: a running Java game can't be put in a file.
 #include <jni.h>
 #include <android/log.h>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 #include "libretro.h"
 
@@ -14,7 +16,9 @@
 namespace {
 JavaVM *vm = nullptr;
 jclass core = nullptr;
-jmethodID openM = nullptr, frameM = nullptr, closeM = nullptr;
+jmethodID openM = nullptr, frameM = nullptr, closeM = nullptr, namesM = nullptr;
+std::vector<std::string> names;
+int way = -1; // the right stick's, an index into the keypad without its 5 (-1: let go)
 jobject pixels = nullptr;
 jintArray sizeArr = nullptr;
 std::vector<uint32_t> raw, shown;
@@ -62,13 +66,14 @@ RETRO_API void retro_init() {
     if (threw(e) || !c) { LOGE("no J2meCore"); return; }
     core = static_cast<jclass>(e->NewGlobalRef(c));
     openM = e->GetStaticMethodID(core, "open", "(Ljava/lang/String;)Z");
-    frameM = e->GetStaticMethodID(core, "frame", "(ILjava/nio/ByteBuffer;[IZ)Z");
+    frameM = e->GetStaticMethodID(core, "frame", "(IIIZLjava/nio/ByteBuffer;[IZ)Z");
+    namesM = e->GetStaticMethodID(core, "names", "()[Ljava/lang/String;");
     closeM = e->GetStaticMethodID(core, "close", "()V");
     if (threw(e)) { core = nullptr; return; }
     raw.resize(kMax * kMax);
     shown.assign(kMax * kMax, 0);
     pixels = e->NewGlobalRef(e->NewDirectByteBuffer(raw.data(), (jlong)(raw.size() * 4)));
-    sizeArr = static_cast<jintArray>(e->NewGlobalRef(e->NewIntArray(3)));
+    sizeArr = static_cast<jintArray>(e->NewGlobalRef(e->NewIntArray(4)));
 }
 RETRO_API void retro_deinit() {}
 
@@ -99,6 +104,22 @@ RETRO_API bool retro_load_game(const retro_game_info *game) {
     retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
     if (!env_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) return false;
     env_cb(RETRO_ENVIRONMENT_GET_CAN_DUPE, &dupe);
+    // What each button is on the phone, for the player's 按键映射 (the D-pad aside).
+    if (auto list = static_cast<jobjectArray>(e->CallStaticObjectMethod(core, namesM)); !threw(e) && list) {
+        std::vector<retro_input_descriptor> d;
+        names.clear();
+        for (jsize i = 0; i < 16 && i < e->GetArrayLength(list); i++) {
+            auto s = static_cast<jstring>(e->GetObjectArrayElement(list, i));
+            const char *c = e->GetStringUTFChars(s, nullptr);
+            names.emplace_back(c);
+            e->ReleaseStringUTFChars(s, c);
+            e->DeleteLocalRef(s);
+        }
+        for (unsigned i = 0; i < names.size(); i++)
+            if (!names[i].empty()) d.push_back({0, RETRO_DEVICE_JOYPAD, 0, i, names[i].c_str()});
+        d.push_back({});
+        env_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, d.data());
+    }
     jstring path = e->NewStringUTF(game->path);
     bool ok = e->CallStaticBooleanMethod(core, openM, path);
     if (threw(e)) ok = false;
@@ -126,22 +147,42 @@ RETRO_API void retro_run() {
     if (ly > half) bits |= 1 << RETRO_DEVICE_ID_JOYPAD_DOWN;
     if (lx < -half) bits |= 1 << RETRO_DEVICE_ID_JOYPAD_LEFT;
     if (lx > half) bits |= 1 << RETRO_DEVICE_ID_JOYPAD_RIGHT;
-    if (ry < -half) bits |= 1 << 16;
-    if (ry > half) bits |= 1 << 17;
-    if (rx < -half) bits |= 1 << 18;
-    if (rx > half) bits |= 1 << 19;
+    // The right stick is the keypad: eight ways round the 5 (pressed in). Held till it's well back.
+    float far = std::sqrt((float)rx * rx + (float)ry * ry) / 32767.f;
+    if (far < (way < 0 ? 0.6f : 0.35f)) {
+        way = -1;
+    } else {
+        float angle = std::atan2((float)-ry, (float)rx) * 180.f / (float)M_PI; // 0 right, 90 up
+        if (angle < 0) angle += 360;
+        static const int keypad[8] = {4 /*6*/, 2 /*3*/, 1 /*2*/, 0 /*1*/, 3 /*4*/, 5 /*7*/, 6 /*8*/, 7 /*9*/};
+        static const float middle[8] = {0, 45, 90, 135, 180, 225, 270, 315};
+        int at = (int)std::lround(angle / 45) % 8;
+        if (way < 0) {
+            way = at;
+        } else if (at != way) { // a little past the line before it changes
+            float off = std::fabs(angle - middle[way]);
+            if (off > 180) off = 360 - off;
+            if (off > 30) way = at;
+        }
+        bits |= 1 << (16 + keypad[way]);
+    }
+    int px = state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X), py = state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);
+    bool down = state_cb(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED) != 0;
+    px = (px + 0x7fff) * 1000 / 0xfffe;
+    py = (py + 0x7fff) * 1000 / 0xfffe;
 
     JNIEnv *e = env();
-    bool fresh = e && core && e->CallStaticBooleanMethod(core, frameM, bits, pixels, sizeArr, have ? JNI_FALSE : JNI_TRUE);
+    bool fresh = e && core && e->CallStaticBooleanMethod(core, frameM, bits, px, py, down ? JNI_TRUE : JNI_FALSE, pixels, sizeArr, have ? JNI_FALSE : JNI_TRUE);
     if (e && threw(e)) fresh = false;
     if (fresh) {
-        jint s[3];
-        e->GetIntArrayRegion(sizeArr, 0, 3, s);
+        jint s[4];
+        e->GetIntArrayRegion(sizeArr, 0, 4, s);
         unsigned w = (unsigned)s[0], h = (unsigned)s[1], stride = (unsigned)s[2];
         if (w && h && w <= kMax && h <= kMax && (size_t)stride * h <= raw.size()) {
-            if (w != width || h != height) {
-                width = w;
-                height = h;
+            unsigned tw = s[3] ? h : w, th = s[3] ? w : h; // as shown: 旋转画面 stands a picture drawn on its side up
+            if (tw != width || th != height) {
+                width = tw;
+                height = th;
                 retro_game_geometry g;
                 geometry(g);
                 env_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &g);
@@ -149,10 +190,10 @@ RETRO_API void retro_run() {
             // Android's bitmap is R G B A in memory, libretro's XRGB8888 B G R X.
             for (unsigned y = 0; y < h; y++) {
                 const uint32_t *in = &raw[(size_t)y * stride];
-                uint32_t *out = &shown[(size_t)y * w];
                 for (unsigned x = 0; x < w; x++) {
                     uint32_t p = in[x];
-                    out[x] = (p & 0x0000FF00u) | (p & 0xFFu) << 16 | (p >> 16 & 0xFFu);
+                    size_t at = s[3] == 1 ? (size_t)(w - 1 - x) * tw + y : s[3] == 2 ? (size_t)x * tw + (h - 1 - y) : (size_t)y * tw + x;
+                    shown[at] = (p & 0x0000FF00u) | (p & 0xFFu) << 16 | (p >> 16 & 0xFFu);
                 }
             }
             have = true;

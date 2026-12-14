@@ -20,7 +20,7 @@ import android.media.MediaPlayer;
 
 import java.io.IOException;
 
-public class AndroidPlayer extends MediaPlayer {
+public class AndroidPlayer extends MediaPlayer implements MasterVolume.Sound {
 	private boolean loaded;
 	private String path;
 	private float leftVolume, rightVolume;
@@ -75,10 +75,15 @@ public class AndroidPlayer extends MediaPlayer {
 	@Override
 	public void setVolume(float leftVolume, float rightVolume) {
 		if (loaded) {
-			super.setVolume(leftVolume, rightVolume);
+			super.setVolume(leftVolume * MasterVolume.get(), rightVolume * MasterVolume.get());
 		}
 		this.leftVolume = leftVolume;
 		this.rightVolume = rightVolume;
+	}
+
+	@Override
+	public void applyVolume() {
+		setVolume(leftVolume, rightVolume);
 	}
 
 	@Override
@@ -101,7 +106,8 @@ public class AndroidPlayer extends MediaPlayer {
 			try {
 				super.setDataSource(path);
 				super.prepare();
-				super.setVolume(leftVolume, rightVolume);
+				super.setVolume(leftVolume * MasterVolume.get(), rightVolume * MasterVolume.get());
+				MasterVolume.add(this);
 				super.setLooping(looping);
 				super.seekTo(timePos);
 			} catch (IOException e) {

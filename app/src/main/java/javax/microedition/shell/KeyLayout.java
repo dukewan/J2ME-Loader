@@ -152,25 +152,22 @@ public final class KeyLayout {
 		return t;
 	}
 
-	/** The player's buttons by their libretro number (0 B … 15 R3), then the right stick's up, down, left, right. */
-	private static final String[] PLAYER = {"b", "y", "select", "start", null, null, null, null, "a", "x", "l1", "r1",
-			"l2", "r2", "l3", "r3", "rup", "rdown", "rleft", "rright"};
+	/**
+	 * In 游典's player: its buttons by their libretro number (0 B … 15 R3), then the right stick's eight ways as
+	 * the phone's keypad lies — up-left 1, up 2 … down-right 9 (pressed in, 5) — so it needs no learning. Which
+	 * of the handheld's buttons is which of these is the player's own 按键映射.
+	 */
+	private static final int[] PLAYER = {Canvas.KEY_SOFT_RIGHT, Canvas.KEY_NUM3, Canvas.KEY_NUM0, Canvas.KEY_SOFT_LEFT,
+			Canvas.KEY_UP, Canvas.KEY_DOWN, Canvas.KEY_LEFT, Canvas.KEY_RIGHT, Canvas.KEY_FIRE, Canvas.KEY_NUM1,
+			Canvas.KEY_NUM7, Canvas.KEY_NUM9, Canvas.KEY_STAR, Canvas.KEY_POUND, Canvas.KEY_CLEAR, Canvas.KEY_NUM5,
+			Canvas.KEY_NUM1, Canvas.KEY_NUM2, Canvas.KEY_NUM3, Canvas.KEY_NUM4, Canvas.KEY_NUM6, Canvas.KEY_NUM7,
+			Canvas.KEY_NUM8, Canvas.KEY_NUM9};
 
-	/** The phone key each of the player's 20 buttons presses (0: none), the D-pad and the picture's turn as {@link #table}. */
-	public static int[] forPlayer(Map<String, Integer> m, int turn) {
-		int[] out = new int[PLAYER.length];
-		boolean numbers = m.get(DPAD) == NUMBERS;
-		for (int i = 0; i < out.length; i++) {
-			int key;
-			switch (i) {
-				case 4: key = numbers ? Canvas.KEY_NUM2 : Canvas.KEY_UP; break;
-				case 5: key = numbers ? Canvas.KEY_NUM8 : Canvas.KEY_DOWN; break;
-				case 6: key = numbers ? Canvas.KEY_NUM4 : Canvas.KEY_LEFT; break;
-				case 7: key = numbers ? Canvas.KEY_NUM6 : Canvas.KEY_RIGHT; break;
-				default: key = m.get(PLAYER[i]);
-			}
-			out[i] = i >= 4 && i <= 7 || i >= 16 ? turned(key, turn) : key;
-		}
+	/** The phone key each presses: the D-pad the arrows or ([numbers]) 2 4 6 8, turned with the picture ([turn]). */
+	public static int[] forPlayer(boolean numbers, int turn) {
+		int[] out = PLAYER.clone();
+		int[] digits = {Canvas.KEY_NUM2, Canvas.KEY_NUM8, Canvas.KEY_NUM4, Canvas.KEY_NUM6};
+		for (int i = 4; i < 8; i++) out[i] = turned(numbers ? digits[i - 4] : out[i], turn);
 		return out;
 	}
 

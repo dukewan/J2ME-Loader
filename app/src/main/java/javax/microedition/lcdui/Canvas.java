@@ -1614,6 +1614,30 @@ public abstract class Canvas extends Displayable {
 		view.setVisibility(true);
 	}
 
+	/** The canvas took another size while shown: the game told. */
+	public void sizeChanged() {
+		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.SIZE_CHANGED, width, height));
+		repaintInternal();
+	}
+
+	/** A finger on the player's picture, in thousandths of it as shown (turned as 旋转画面 says). */
+	public void playerTouch(int px, int py, boolean down, boolean was) {
+		if (!touchInput) return;
+		float a = px / 1000f, b = py / 1000f;
+		float x = youdianTurn == 1 ? 1 - b : youdianTurn == 2 ? b : a;
+		float y = youdianTurn == 1 ? a : youdianTurn == 2 ? 1 - a : b;
+		int cx = Math.min(width - 1, Math.round(x * width)), cy = Math.min(height - 1, Math.round(y * height));
+		if (down && was && Math.abs(cx - lastPointerPos[0][0]) < 2 && Math.abs(cy - lastPointerPos[0][1]) < 2) return;
+		if (!down) {
+			cx = lastPointerPos[0][0];
+			cy = lastPointerPos[0][1];
+		}
+		lastPointerPos[0][0] = cx;
+		lastPointerPos[0][1] = cy;
+		Display.postEvent(CanvasEvent.getInstance(this, !down ? CanvasEvent.POINTER_RELEASED
+				: was ? CanvasEvent.POINTER_DRAGGED : CanvasEvent.POINTER_PRESSED, 0, cx, cy));
+	}
+
 	public void postHide() {
 		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.HIDE_NOTIFY));
 	}
@@ -1645,6 +1669,7 @@ public abstract class Canvas extends Displayable {
 			size[0] = Math.min(width, b.getWidth());
 			size[1] = Math.min(height, b.getHeight());
 			size[2] = b.getWidth();
+			size[3] = youdianTurn;
 			return true;
 		}
 	}

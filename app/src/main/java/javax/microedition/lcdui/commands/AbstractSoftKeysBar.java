@@ -113,6 +113,29 @@ public abstract class AbstractSoftKeysBar {
 		menuStartIndex = i;
 	}
 
+	/**
+	 * 游典: a handheld's button pressed as the phone's soft key on a list or a form: the right one its 返回 / 退出,
+	 * the left one its only other command, or the list of them.
+	 */
+	public void pressSoft(boolean left) {
+		if (popup != null && popup.isShowing()) return;
+		if (!left) {
+			Command c = right != null ? right : null;
+			if (c != null) target.fireCommandAction(c);
+			return;
+		}
+		int skip = right != null ? 1 : 0, others = commands.size() - skip;
+		if (others == 1) {
+			target.fireCommandAction(commands.get(skip));
+		} else if (others > 1) {
+			PopupWindow menu = prepareMenu(skip);
+			android.view.View over = ContextHolder.getActivity().binding.midletFrame;
+			menu.setWidth(Math.max(over.getWidth() / 3, 1));
+			menu.setHeight(android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+			menu.showAtLocation(over, android.view.Gravity.LEFT | android.view.Gravity.BOTTOM, 0, 0);
+		}
+	}
+
 	public void closeMenu() {
 		if (popup != null && popup.isShowing()) {
 			popup.dismiss();

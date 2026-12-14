@@ -99,6 +99,10 @@ public class ProfileModel {
 	@SerializedName("YoudianKeys")
 	public java.util.Map<String, Integer> youdianKeys;
 
+	/** In 游典's player: the D-pad as the number keys 2 4 6 8 instead of the arrows. */
+	@SerializedName("YoudianNumbers")
+	public boolean youdianNumbers;
+
 	/** 游典's soft key codes: 0 as found in the game ({@link #youdianSoftFound}), 1 Nokia's -6 / -7, 2 Motorola's -21 / -22. */
 	@SerializedName("YoudianSoft")
 	public int youdianSoft;

@@ -47,6 +47,11 @@ public abstract class Displayable {
 	CommandListener listener;
 	AbstractSoftKeysBar softBar;
 
+	/** 游典: a soft key pressed on the pad while this list or form is up. */
+	public void pressSoft(boolean left) {
+		if (softBar != null) softBar.pressSoft(left);
+	}
+
 	private String title;
 	private int tickerMode;
 	private Ticker ticker;
