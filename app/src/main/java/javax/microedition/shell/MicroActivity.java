@@ -271,27 +271,29 @@ public class MicroActivity extends ContextThemeWrapper {
 	}
 
 	/**
-	 * A game seen to draw lying down: stood up, the D-pad with it, and said. Looked at again each second till
-	 * two looks in a row agree (a title screen may be drawn otherwise), for two minutes of play at most.
+	 * A game seen to draw lying down: stood up, the D-pad with it, and said. Looked at a stretch at a time; two in
+	 * a row that say the same way settle it, and a minute and a half with none that it stands.
 	 */
 	private void checkTurn(int before) {
 		if (gone) return;
+		ProfileModel now = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (now == null || now.youdianTurnKnown) return; // the member's own choice meanwhile
 		int turn = SizeProbe.turn();
-		if (turn < 0 || turn > 0 && turn != before) {
-			if (turn > 0) Log.e(TAG, "lying down? " + SizeProbe.turnSaid());
-			if (++turnLooks < 120) ui.postDelayed(() -> checkTurn(Math.max(turn, 0)), 1000);
-			else SizeProbe.stopTurn();
-			if (turn > 0) SizeProbe.startTurn();
+		String said = SizeProbe.turnSaid();
+		boolean sure = turn > 0 && turn == before;
+		if (!sure && ++turnLooks < 60) {
+			if (turn >= 0) SizeProbe.startTurn(); // the next stretch
+			ui.postDelayed(() -> checkTurn(turn >= 0 ? turn : before), 1500);
 			return;
 		}
-		Log.e(TAG, "turn: " + turn + " (" + SizeProbe.turnSaid() + ")");
 		SizeProbe.stopTurn();
+		Log.e(TAG, "turn: " + (sure ? turn : 0) + " (" + said + ", look " + turnLooks + ")");
 		changeConfig(p -> {
 			p.youdianTurnKnown = true;
-			p.youdianTurn = turn;
-			Canvas.setYoudianTurn(turn);
+			if (sure) p.youdianTurn = turn;
+			Canvas.setYoudianTurn(p.youdianTurn);
 		});
-		if (turn > 0) {
+		if (sure) {
 			if (shown != null) shown.refreshLook();
 			note = "turned";
 		}

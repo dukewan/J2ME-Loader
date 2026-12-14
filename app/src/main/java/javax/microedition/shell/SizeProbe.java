@@ -96,12 +96,17 @@ public final class SizeProbe {
 		}
 	}
 
-	/** Canvas.youdianTurn for what was drawn so far: 1 / 2 nearly all turned right / left, 0 not, -1 too little to tell. */
+	/**
+	 * Canvas.youdianTurn for what was drawn since {@link #startTurn}: 1 / 2 a good part of it turned right / left
+	 * and next to none the other way, 0 not, -1 too little to tell. An upright game turns none (seven looked at,
+	 * 0 of some 5000 pictures); CS抗日 a quarter in its story, its menus and play most. One that turns a ship or a
+	 * ball turns it both ways.
+	 */
 	public static int turn() {
 		synchronized (hits) {
 			int all = plain + right + left;
-			if (all < 400) return -1;
-			return right > all * 0.75f ? 1 : left > all * 0.75f ? 2 : 0;
+			if (all < 120) return -1;
+			return right > all * 0.25f && left < right * 0.1f ? 1 : left > all * 0.25f && right < left * 0.1f ? 2 : 0;
 		}
 	}
 
