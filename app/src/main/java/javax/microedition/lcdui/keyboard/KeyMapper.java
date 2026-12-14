@@ -330,7 +330,18 @@ public class KeyMapper {
 		return mask;
 	}
 
+	/** 游典: the soft keys sent as Motorola's codes, all else as it is (KeyLayout.motorolaSoftKeys). */
+	private static volatile boolean motorolaSoft;
+
+	public static void setMotorolaSoft(boolean on) {
+		motorolaSoft = on;
+	}
+
 	public static int convertKeyCode(int keyCode) {
+		if (motorolaSoft) {
+			if (keyCode == KEY_SOFT_LEFT) return MOTOROLA_KEY_SOFT_LEFT;
+			if (keyCode == KEY_SOFT_RIGHT) return MOTOROLA_KEY_SOFT_RIGHT;
+		}
 		if (layoutType == DEFAULT_LAYOUT) {
 			return keyCode;
 		}

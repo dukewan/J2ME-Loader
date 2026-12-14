@@ -29,7 +29,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
-import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
@@ -241,10 +240,16 @@ public class MicroActivity extends ContextThemeWrapper {
 			knownSize(params);
 			changed = true;
 		}
-		if (params.keyMappings == null) {
-			params.keyMappings = youdianKeys();
+		if (params.youdianSoftFound == 0) {
+			try {
+				params.youdianSoftFound = KeyLayout.motorolaSoftKeys(YoudianInstaller.jarOf(rom)) ? 2 : 1;
+				Log.i(TAG, "soft keys: " + (params.youdianSoftFound == 2 ? "-21 / -22" : "-6 / -7"));
+			} catch (Throwable e) {
+				params.youdianSoftFound = 1;
+			}
 			changed = true;
 		}
+		params.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), params.youdianKeys));
 		if (changed) {
 			//noinspection ResultOfMethodCallIgnored
 			dir.mkdirs();
@@ -261,9 +266,22 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (size == null) size = sizeFromName(rom.getName());
 		if (size == null && rom.getParentFile() != null) size = sizeFromName(rom.getParentFile().getName());
 		params.youdianSizeAuto = size == null;
-		if (size == null) size = new int[]{240, 320};
+		// A landscape game: by its manifest (a 640 × 360 touch phone's, whose file name may still say
+		// 360×640: 异世邪君), or by its name.
+		boolean wide = landscapeManifest();
+		if (size == null) size = wide ? new int[]{640, 360} : rom.getName().contains("横屏") ? new int[]{320, 240} : new int[]{240, 320};
+		if (size[0] < size[1] && (wide || rom.getName().contains("横屏"))) size = new int[]{size[1], size[0]};
 		params.screenWidth = size[0];
 		params.screenHeight = size[1];
+	}
+
+	private boolean landscapeManifest() {
+		try {
+			String v = YoudianInstaller.loadManifest(YoudianInstaller.jarOf(rom)).getAttrs().get("Nokia-MIDlet-App-Orientation");
+			return v != null && v.trim().equalsIgnoreCase("landscape");
+		} catch (Throwable e) {
+			return false;
+		}
 	}
 
 	private static final java.util.regex.Pattern NAME_SIZE =
@@ -297,34 +315,16 @@ public class MicroActivity extends ContextThemeWrapper {
 		return null;
 	}
 
-	/**
-	 * A handheld's buttons as a phone's keys: the D-pad and left stick the arrows, A 确定 (fire), B and R1
-	 * the right soft key, L1 and Start the left soft key, X / Y / Select the 1 / 3 / 0 keys, L2 / R2 * and #,
-	 * the right stick 2 4 6 8.
-	 */
-	private static SparseIntArray youdianKeys() {
-		SparseIntArray m = new SparseIntArray();
-		m.put(KeyEvent.KEYCODE_BUTTON_A, Canvas.KEY_FIRE);
-		m.put(KeyEvent.KEYCODE_DPAD_CENTER, Canvas.KEY_FIRE);
-		m.put(KeyEvent.KEYCODE_ENTER, Canvas.KEY_FIRE);
-		m.put(KeyEvent.KEYCODE_BUTTON_B, Canvas.KEY_SOFT_RIGHT);
-		m.put(KeyEvent.KEYCODE_BUTTON_R1, Canvas.KEY_SOFT_RIGHT);
-		m.put(KeyEvent.KEYCODE_BUTTON_L1, Canvas.KEY_SOFT_LEFT);
-		m.put(KeyEvent.KEYCODE_BUTTON_START, Canvas.KEY_SOFT_LEFT);
-		m.put(KeyEvent.KEYCODE_BUTTON_X, Canvas.KEY_NUM1);
-		m.put(KeyEvent.KEYCODE_BUTTON_Y, Canvas.KEY_NUM3);
-		m.put(KeyEvent.KEYCODE_BUTTON_SELECT, Canvas.KEY_NUM0);
-		m.put(KeyEvent.KEYCODE_BUTTON_L2, Canvas.KEY_STAR);
-		m.put(KeyEvent.KEYCODE_BUTTON_R2, Canvas.KEY_POUND);
-		m.put(KeyMapper.AXIS_LEFT_TRIGGER, Canvas.KEY_STAR);
-		m.put(KeyMapper.AXIS_RIGHT_TRIGGER, Canvas.KEY_POUND);
-		m.put(KeyMapper.AXIS_RIGHT_STICK_UP, Canvas.KEY_NUM2);
-		m.put(KeyMapper.AXIS_RIGHT_STICK_DOWN, Canvas.KEY_NUM8);
-		m.put(KeyMapper.AXIS_RIGHT_STICK_LEFT, Canvas.KEY_NUM4);
-		m.put(KeyMapper.AXIS_RIGHT_STICK_RIGHT, Canvas.KEY_NUM6);
-		// A gamepad's BACK (B on some handhelds): the right soft key, never J2ME Loader's options menu.
-		m.put(KeyEvent.KEYCODE_BACK, Canvas.KEY_SOFT_RIGHT);
-		return m;
+	/** The member's buttons for every Java game ("用到所有 Java 游戏"). */
+	private static File allGamesKeys() {
+		return new File(Config.getConfigsDir(), "youdian-keys.json");
+	}
+
+	/** The buttons and the soft keys' codes as [p] and the member's own layout have them, from now on. */
+	private void applyKeys(ProfileModel p) {
+		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys));
+		KeyMapper.setKeyMapping(p);
+		KeyMapper.setMotorolaSoft((p.youdianSoft == 0 ? p.youdianSoftFound : p.youdianSoft) == 2);
 	}
 
 	private void start() {
@@ -337,6 +337,7 @@ public class MicroActivity extends ContextThemeWrapper {
 				return;
 			}
 			microLoader.applyConfiguration();
+			applyKeys(ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key)));
 			pauseDisabled = microLoader.isPauseDisabled();
 			LinkedHashMap<String, String> midlets = microLoader.loadMIDletList();
 			if (midlets.isEmpty()) throw new Exception("这个 .jar 里没有游戏（MIDlet）");
@@ -364,6 +365,7 @@ public class MicroActivity extends ContextThemeWrapper {
 			probeStart = SystemClock.uptimeMillis();
 			ui.postDelayed(this::checkProbe, 1000);
 		}
+		if (p != null && !p.youdianKeysShown && hasGamepad()) showKeysHint(p);
 		MidletThread.create(microLoader, clazz);
 		started = true;
 		visible = true;
@@ -480,9 +482,24 @@ public class MicroActivity extends ContextThemeWrapper {
 			if (!down) showPauseDialog();
 			return true;
 		}
+		// A trigger that is an axis too (the game's view reads it): once, not twice.
+		if ((code == KeyEvent.KEYCODE_BUTTON_L2 && axis(event, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE))
+				|| (code == KeyEvent.KEYCODE_BUTTON_R2 && axis(event, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS))) {
+			return true;
+		}
 		// Forms and lists (Android's own views): the gamepad's A presses what has the focus.
 		if (!(current instanceof Canvas) && code == KeyEvent.KEYCODE_BUTTON_A) {
 			return dispatchAs(event, KeyEvent.KEYCODE_DPAD_CENTER);
+		}
+		return false;
+	}
+
+	private static boolean axis(KeyEvent event, int... axes) {
+		InputDevice d = event.getDevice();
+		if (d == null) return false;
+		for (int a : axes) {
+			InputDevice.MotionRange r = d.getMotionRange(a);
+			if (r != null && r.getMax() > r.getMin()) return true;
 		}
 		return false;
 	}
@@ -526,7 +543,9 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (current instanceof Canvas) {
 			Canvas c = (Canvas) current;
 			for (int k : new int[]{Canvas.KEY_UP, Canvas.KEY_DOWN, Canvas.KEY_LEFT, Canvas.KEY_RIGHT, Canvas.KEY_FIRE,
-					Canvas.KEY_SOFT_LEFT, Canvas.KEY_SOFT_RIGHT, Canvas.KEY_NUM0, Canvas.KEY_NUM1, Canvas.KEY_NUM3}) {
+					Canvas.KEY_SOFT_LEFT, Canvas.KEY_SOFT_RIGHT, Canvas.KEY_NUM0, Canvas.KEY_NUM1, Canvas.KEY_NUM2,
+					Canvas.KEY_NUM3, Canvas.KEY_NUM4, Canvas.KEY_NUM5, Canvas.KEY_NUM6, Canvas.KEY_NUM7,
+					Canvas.KEY_NUM8, Canvas.KEY_NUM9, Canvas.KEY_STAR, Canvas.KEY_POUND}) {
 				c.postKeyReleased(k);
 			}
 		}
@@ -542,17 +561,151 @@ public class MicroActivity extends ContextThemeWrapper {
 			if (p != null) size = "屏幕尺寸（现在 " + p.screenWidth + "×" + p.screenHeight + "）";
 		} catch (Throwable ignored) {
 		}
-		String[] items = {"继续游戏", size, "画面", "两边", "退出游戏"};
+		String[] items = {"继续游戏", "按键", size, "画面", "两边", "退出游戏"};
 		pauseDialog = new AlertDialog.Builder(this)
 				.setTitle(appName)
 				.setItems(items, (d, which) -> {
-					if (which == 1) showSizeDialog();
-					else if (which == 2) showLookDialog(false);
-					else if (which == 3) showLookDialog(true);
-					else if (which == 4) exit();
+					if (which == 1) showKeysDialog(0);
+					else if (which == 2) showSizeDialog();
+					else if (which == 3) showLookDialog(false);
+					else if (which == 4) showLookDialog(true);
+					else if (which == 5) exit();
 				})
 				.create();
 		pauseDialog.show();
+	}
+
+	/** 按键: each button with the phone key it presses; one picked takes another. Opened at row [at]. */
+	private void showKeysDialog(int at) {
+		File dir = new File(Config.getConfigsDir(), key);
+		ProfileModel p = ProfilesManager.loadConfig(dir);
+		if (p == null) return;
+		Map<String, Integer> now = KeyLayout.effective(allGamesKeys(), p.youdianKeys);
+		int n = KeyLayout.BUTTONS.length;
+		String[] rows = new String[n + 3];
+		for (int i = 0; i < n; i++) {
+			String id = KeyLayout.BUTTONS[i][0];
+			rows[i] = KeyLayout.BUTTONS[i][1] + "　→　" + KeyLayout.valueName(id, now.get(id));
+		}
+		rows[n] = "软键没反应？　" + SOFT_CODES[p.youdianSoft];
+		rows[n + 1] = "这套按键用到所有 Java 游戏";
+		rows[n + 2] = "恢复默认";
+		AlertDialog d = new AlertDialog.Builder(this)
+				.setTitle("按键（这个游戏会记住）")
+				.setItems(rows, (x, which) -> {
+					if (which < n) {
+						showPhoneKeyDialog(which, now);
+					} else if (which == n) {
+						showSoftDialog(which);
+					} else if (which == n + 1) {
+						toast(KeyLayout.save(allGamesKeys(), now) ? "所有 Java 游戏都用这套按键了，单独改过的游戏不变" : "没能保存");
+					} else {
+						new AlertDialog.Builder(this)
+								.setTitle("恢复默认按键")
+								.setItems(new String[]{"只恢复这个游戏", "所有 Java 游戏的也恢复"}, (y, w) -> {
+									if (w == 1) {
+										//noinspection ResultOfMethodCallIgnored
+										allGamesKeys().delete();
+									}
+									changeConfig(c -> {
+										c.youdianKeys = null;
+										c.youdianSoft = 0;
+									});
+									showKeysDialog(0);
+								})
+								.show();
+					}
+				})
+				.create();
+		d.show();
+		d.getListView().setSelection(at);
+	}
+
+	private void showPhoneKeyDialog(int row, Map<String, Integer> now) {
+		String id = KeyLayout.BUTTONS[row][0];
+		int[] values = KeyLayout.DPAD.equals(id) ? new int[]{KeyLayout.ARROWS, KeyLayout.NUMBERS} : KeyLayout.PHONE_KEYS;
+		String[] names = new String[values.length];
+		int at = -1;
+		for (int i = 0; i < values.length; i++) {
+			names[i] = KeyLayout.valueName(id, values[i]);
+			if (values[i] == now.get(id)) at = i;
+		}
+		AlertDialog d = new AlertDialog.Builder(this)
+				.setTitle(KeyLayout.BUTTONS[row][1] + " 按手机的哪个键")
+				.setSingleChoiceItems(names, at, (x, which) -> {
+					changeConfig(c -> {
+						if (c.youdianKeys == null) c.youdianKeys = new java.util.HashMap<>();
+						c.youdianKeys.put(id, values[which]);
+					});
+					x.dismiss();
+					showKeysDialog(row);
+				})
+				.setOnCancelListener(x -> showKeysDialog(row))
+				.create();
+		d.show();
+	}
+
+	/** The codes the soft keys are sent as: games of different phones expect different ones. */
+	private static final String[] SOFT_CODES = {"自动", "诺基亚（-6 / -7）", "摩托罗拉（-21 / -22）"};
+
+	private void showSoftDialog(int row) {
+		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (p == null) return;
+		new AlertDialog.Builder(this)
+				.setTitle("软键没反应，换一种试试")
+				.setSingleChoiceItems(SOFT_CODES, p.youdianSoft, (x, which) -> {
+					changeConfig(c -> c.youdianSoft = which);
+					x.dismiss();
+					showKeysDialog(row);
+				})
+				.setOnCancelListener(x -> showKeysDialog(row))
+				.show();
+	}
+
+	private interface Change {
+		void on(ProfileModel p);
+	}
+
+	/** The game's profile with [change] made, kept, its buttons taken at once. */
+	private void changeConfig(Change change) {
+		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (p == null) return;
+		change.on(p);
+		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys));
+		ProfilesManager.saveConfig(p);
+		releaseKeys();
+		applyKeys(p);
+	}
+
+	private static boolean hasGamepad() {
+		for (int id : InputDevice.getDeviceIds()) {
+			InputDevice d = InputDevice.getDevice(id);
+			if (d != null && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) return true;
+		}
+		return false;
+	}
+
+	/** A game's first run: what the buttons press, at the bottom for a while; it takes no key and no touch. */
+	private void showKeysHint(ProfileModel p) {
+		TextView t = new TextView(this);
+		t.setText(KeyLayout.hint(KeyLayout.effective(allGamesKeys(), p.youdianKeys)));
+		t.setTextColor(Color.WHITE);
+		t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+		t.setGravity(Gravity.CENTER);
+		t.setLineSpacing(dp(3), 1);
+		t.setPadding(dp(16), dp(8), dp(16), dp(8));
+		t.setBackgroundColor(0xD9000000);
+		FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+				ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+		binding.midletFrame.addView(t, at);
+		ui.postDelayed(() -> {
+			binding.midletFrame.removeView(t);
+			// Kept only now: a first run that reopens at another size shows it again there.
+			ProfileModel c = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+			if (c == null) return;
+			c.youdianKeysShown = true;
+			ProfilesManager.saveConfig(c);
+		}, 9000);
 	}
 
 	private void showSizeDialog() {

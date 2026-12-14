@@ -95,6 +95,22 @@ public class ProfileModel {
 	@SerializedName("YoudianBackdrop")
 	public int youdianBackdrop;
 
+	/** 游典's buttons changed for this game (KeyLayout's names → phone keys); null: none. */
+	@SerializedName("YoudianKeys")
+	public java.util.Map<String, Integer> youdianKeys;
+
+	/** 游典's soft key codes: 0 as found in the game ({@link #youdianSoftFound}), 1 Nokia's -6 / -7, 2 Motorola's -21 / -22. */
+	@SerializedName("YoudianSoft")
+	public int youdianSoft;
+
+	/** What KeyLayout.motorolaSoftKeys told of the game: 0 not looked yet, 1 Nokia's, 2 Motorola's. */
+	@SerializedName("YoudianSoftFound")
+	public int youdianSoftFound;
+
+	/** The line of what the buttons press was shown on the game's first run. */
+	@SerializedName("YoudianKeysShown")
+	public boolean youdianKeysShown;
+
 	/** 游典's 手机壳: the mask pack's folder, when 两边 is 2. */
 	@SerializedName("YoudianMask")
 	public String youdianMask;
