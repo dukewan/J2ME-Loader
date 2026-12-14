@@ -203,7 +203,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		}
 	}
 
-	/** One of them changed in the player's menu: kept for this game, and taken at once. "size": "" the game's own, found again. */
+	/** One of them changed in the player's menu: kept for this game, and taken at once ("size" the next time; "": the game's own, found again). */
 	public void setSetting(String name, String value) {
 		changeConfig(p -> {
 			switch (name) {
@@ -223,17 +223,13 @@ public class MicroActivity extends ContextThemeWrapper {
 						p.screenHeight = Integer.parseInt(wh[1]);
 						p.youdianSizeAuto = false;
 					}
-					Displayable.setVirtualSize(p.screenWidth, p.screenHeight);
-					break;
+					break; // from the next time it's opened: one changed under a running game left many of them black
 				default:
 			}
 			Canvas.setYoudianTurn(p.youdianTurn);
 		});
 		Canvas c = shown;
-		if (c == null) return;
-		c.refreshLook();
-		if (name.equals("size")) c.sizeChanged();
-		if (name.equals("size") && value.isEmpty()) startProbe();
+		if (c != null && !name.equals("size")) c.refreshLook();
 	}
 
 	private void startProbe() {
