@@ -359,8 +359,14 @@ public class MicroActivity extends ContextThemeWrapper {
 				ViewGroup.LayoutParams.WRAP_CONTENT));
 		FrameLayout container = new FrameLayout(this);
 		column.addView(container, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-		frame.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-				ViewGroup.LayoutParams.MATCH_PARENT));
+		FrameLayout.LayoutParams whole = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+				ViewGroup.LayoutParams.MATCH_PARENT);
+		if (inPlayer) {
+			// A list or a form in the middle half of a wide screen, not spread over all of it.
+			android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+			if (m.widthPixels > m.heightPixels) whole.leftMargin = whole.rightMargin = m.widthPixels / 4;
+		}
+		frame.addView(column, whole);
 		OverlayView overlay = new OverlayView(this, null);
 		frame.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
 				ViewGroup.LayoutParams.MATCH_PARENT));
@@ -801,6 +807,31 @@ public class MicroActivity extends ContextThemeWrapper {
 		focusRow(d, at);
 	}
 
+	/** A list or a form just shown: its first row or field held, so the pad's first press isn't spent on waking it. */
+	private void holdFocus(View view, int tries) {
+		if (tries > 12 || view.getParent() == null) return;
+		android.widget.ListView l = listIn(view);
+		if (l != null ? l.getSelectedItemPosition() >= 0 && l.hasFocus() : view.findFocus() != null && !view.isInTouchMode()) return;
+		if (l != null) {
+			l.requestFocusFromTouch();
+			l.setSelection(Math.max(0, l.getSelectedItemPosition()));
+		} else {
+			view.requestFocusFromTouch();
+		}
+		ui.postDelayed(() -> holdFocus(view, tries + 1), 60);
+	}
+
+	private static android.widget.ListView listIn(View v) {
+		if (v instanceof android.widget.ListView) return (android.widget.ListView) v;
+		if (v instanceof ViewGroup) {
+			for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+				android.widget.ListView l = listIn(((ViewGroup) v).getChildAt(i));
+				if (l != null) return l;
+			}
+		}
+		return null;
+	}
+
 	/** A list opened with its row [at] held: the pad's first press moves or picks, not only wakes the list. */
 	private static void focusRow(AlertDialog d, int at) {
 		android.widget.ListView l = d.getListView();
@@ -1190,6 +1221,7 @@ public class MicroActivity extends ContextThemeWrapper {
 				View view = next.getDisplayableView();
 				binding.displayableContainer.addView(view);
 				view.requestFocus();
+				if (inPlayer) holdFocus(view, 0);
 			}
 		}
 	}
