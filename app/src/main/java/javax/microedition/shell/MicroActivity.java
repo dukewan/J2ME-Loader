@@ -487,6 +487,10 @@ public class MicroActivity extends ContextThemeWrapper {
 				|| (code == KeyEvent.KEYCODE_BUTTON_R2 && axis(event, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS))) {
 			return true;
 		}
+		// A button set to press nothing: taken, or Android sends 确定 or 返回 for it.
+		if (current instanceof Canvas && KeyEvent.isGamepadButton(code) && KeyMapper.convertAndroidKeyCode(code) == 0) {
+			return true;
+		}
 		// Forms and lists (Android's own views): the gamepad's A presses what has the focus.
 		if (!(current instanceof Canvas) && code == KeyEvent.KEYCODE_BUTTON_A) {
 			return dispatchAs(event, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -534,8 +538,10 @@ public class MicroActivity extends ContextThemeWrapper {
 			}
 			stickMask = mask;
 		}
-		// The right stick and the triggers go on to the game's view.
-		return false;
+		// The right stick and the triggers: the game's. Taken here: a joystick's event nobody takes has
+		// Android press the arrows itself as well, and the left stick would press twice.
+		if (current instanceof Canvas) ((Canvas) current).handleGamepadMotionEvent(event);
+		return true;
 	}
 
 	/** Releases the phone keys a handheld's buttons hold (the pause dialog takes the focus). */
