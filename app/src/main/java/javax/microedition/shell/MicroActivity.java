@@ -148,6 +148,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private volatile long lastRun;
 	private volatile boolean resting;
 	private volatile byte[] atRest;
+	private volatile boolean loading; // a state: no frames meanwhile, and that no pause
 	private final java.util.concurrent.ExecutorService turns = java.util.concurrent.Executors.newSingleThreadExecutor();
 	private volatile boolean gone;
 
@@ -170,7 +171,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private void watchRuns() {
 		if (gone) return;
 		boolean rest = SystemClock.uptimeMillis() - lastRun > 400;
-		if (rest != resting && started) {
+		if (rest != resting && started && !loading) {
 			resting = rest;
 			visible = !rest;
 			javax.microedition.media.MasterVolume.set(rest ? 0 : volume);
@@ -384,6 +385,8 @@ public class MicroActivity extends ContextThemeWrapper {
 			if (gone || MidletThread.midlet() == null) throw new java.io.IOException("not started");
 			if (!canFreeze()) throw new java.io.IOException("not converted for it");
 			if (current != null && !(current instanceof Canvas)) throw new java.io.IOException("a list or a form is up");
+			State.Kept b;
+			long t1;
 			if (!Freeze.stop(ms)) throw new java.io.IOException("can't be stopped: " + Freeze.why());
 			try {
 				State.Head h = new State.Head();
@@ -394,14 +397,16 @@ public class MicroActivity extends ContextThemeWrapper {
 				h.timers.addAll(javax.microedition.shell.custom.Timer.running());
 				h.width = Displayable.getVirtualWidth();
 				h.height = Displayable.getVirtualHeight();
-				long t1 = SystemClock.uptimeMillis();
-				byte[] b = State.save(h, gameStamp());
-				Log.e(TAG, "state saved: stopped in " + (t1 - t0) + " ms, written in " + (SystemClock.uptimeMillis() - t1) + " ms");
-				stateWhy = null;
-				return b;
+				t1 = SystemClock.uptimeMillis();
+				b = State.save(h, gameStamp());
 			} finally {
 				Freeze.go();
 			}
+			long t2 = SystemClock.uptimeMillis();
+			byte[] packed = b.pack(); // the game going on already
+			Log.e(TAG, "state saved: stopped in " + (t1 - t0) + " ms, taken in " + (t2 - t1) + ", packed in " + (SystemClock.uptimeMillis() - t2));
+			stateWhy = null;
+			return packed;
 		} catch (Throwable e) {
 			stateWhy = e.getMessage();
 			Log.e(TAG, "state not saved: " + e, e instanceof java.io.IOException ? null : e);
@@ -418,7 +423,20 @@ public class MicroActivity extends ContextThemeWrapper {
 	}
 
 	/** The game gone on from [state], the one running thrown away. False: as it was, or ({@link #isGone}) nothing left. */
-	public synchronized boolean loadState(byte[] state) {
+	public boolean loadState(byte[] state) {
+		loading = true;
+		try {
+			turns.submit(() -> {}).get(); // (a pause or a return on its way: told first)
+			return load(state);
+		} catch (Exception e) {
+			return false;
+		} finally {
+			lastRun = SystemClock.uptimeMillis();
+			loading = false;
+		}
+	}
+
+	private synchronized boolean load(byte[] state) {
 		long t0 = SystemClock.uptimeMillis();
 		try {
 			// A game just opened is still starting: waited for.

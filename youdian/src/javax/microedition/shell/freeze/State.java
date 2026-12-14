@@ -91,10 +91,17 @@ public final class State {
 	private State() {
 	}
 
+	/** Taken; the game may go on while it is made into bytes. */
+	public interface Kept {
+		byte[] pack() throws IOException;
+	}
+
 	// ---- Out -------------------------------------------------------------------------------------
 
-	public static byte[] save(Head head, String game) throws IOException {
-		return new Out().write(head, game);
+	public static Kept save(Head head, String game) throws IOException {
+		Out o = new Out();
+		o.write(head);
+		return () -> o.pack(head, game);
 	}
 
 	private static final class Out {
@@ -106,7 +113,7 @@ public final class State {
 		final ArrayList<String> classNames = new ArrayList<>();
 		String at = "";
 
-		byte[] write(Head head, String game) throws IOException {
+		void write(Head head) throws IOException {
 			out.writeLong(Freeze.now());
 			Set<String> started = Freeze.started();
 			out.writeInt(started.size());
@@ -136,6 +143,9 @@ public final class State {
 				at = o.getClass().getName();
 				content(o);
 			}
+		}
+
+		byte[] pack(Head head, String game) throws IOException {
 			ByteArrayOutputStream whole = new ByteArrayOutputStream(shellBytes.size() / 4 + 1024);
 			DataOutputStream d = new DataOutputStream(whole);
 			d.writeInt(0x59444A53); // YDJS
@@ -145,7 +155,7 @@ public final class State {
 			d.writeInt(head.width);
 			d.writeInt(head.height);
 			d.flush();
-			Deflater fast = new Deflater(2);
+			Deflater fast = new Deflater(1);
 			DataOutputStream z = new DataOutputStream(new DeflaterOutputStream(whole, fast, 1 << 16));
 			z.writeInt(classNames.size());
 			for (String s : classNames) z.writeUTF(s);
