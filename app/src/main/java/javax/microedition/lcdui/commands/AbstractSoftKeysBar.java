@@ -132,7 +132,9 @@ public abstract class AbstractSoftKeysBar {
 			android.view.View over = ContextHolder.getActivity().binding.midletFrame;
 			menu.setWidth(Math.max(over.getWidth() / 3, 1));
 			menu.setHeight(android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-			menu.showAtLocation(over, android.view.Gravity.LEFT | android.view.Gravity.BOTTOM, 0, 0);
+			int[] at = new int[2]; // over the left soft key's own corner
+			ContextHolder.getActivity().binding.displayableContainer.getLocationOnScreen(at);
+			menu.showAtLocation(over, android.view.Gravity.LEFT | android.view.Gravity.BOTTOM, at[0], 0);
 		}
 	}
 
