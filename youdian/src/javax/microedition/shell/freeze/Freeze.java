@@ -32,6 +32,8 @@ public final class Freeze {
 	/** The one leaving or coming back now. */
 	private static volatile GameThread turn;
 	private static final List<GameThread> threads = new ArrayList<>();
+	/** Those off their stacks, in the order they left: they come back the other way round, as locks are. */
+	private static final List<GameThread> gone = new ArrayList<>();
 	/** The runtime's calls into the game under way. */
 	private static int inCallback;
 	private static final ThreadLocal<int[]> depth = new ThreadLocal<int[]>() {
@@ -216,6 +218,15 @@ public final class Freeze {
 		t.on = null;
 	}
 
+	/** Thread.yield: as J2ME Loader has it, a millisecond (a game spinning on it kept a core busy). */
+	public static void pause() {
+		try {
+			sleep(1);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
 	public static void serviceRepaints(Object canvas) {
 		GameThread t = GameThread.mine();
 		if (t != null) {
@@ -280,7 +291,6 @@ public final class Freeze {
 					lock.notifyAll();
 				}
 				while (phase == BACK) o.wait(20);
-				t.arrived = false;
 			}
 			while (!t.signalled) {
 				if (phase != RUN && canLeave(t)) {
@@ -293,8 +303,7 @@ public final class Freeze {
 					while (true) {
 						synchronized (lock) {
 							if (phase == LEAVE) {
-								if (turn == t) {
-									t.arrived = false;
+								if (claim(t)) {
 									leaving = true;
 									return;
 								}
@@ -356,7 +365,6 @@ public final class Freeze {
 			t.arrived = true;
 			lock.notifyAll();
 			while (phase == BACK) quietly(0);
-			t.arrived = false;
 		}
 		return true;
 	}
@@ -365,13 +373,22 @@ public final class Freeze {
 	private static boolean point(GameThread t) {
 		if (!canLeave(t)) return true;
 		synchronized (lock) {
-			if (phase != GATHER) return true;
+			if (phase != GATHER && phase != LEAVE) return true;
 			t.arrived = true;
 			lock.notifyAll();
-			while (phase == GATHER || (phase == LEAVE && turn != t)) quietly(0);
+			while (phase == GATHER || (phase == LEAVE && !claim(t))) quietly(0);
 			t.arrived = false;
 			return phase != LEAVE;
 		}
+	}
+
+	/** Leaves now, if no other is leaving (its locks in hand: one waiting for a lock's signal has the lock again). */
+	private static boolean claim(GameThread t) {
+		if (turn != null) return false;
+		t.arrived = false;
+		t.stack.clear();
+		turn = t;
+		return true;
 	}
 
 	private static void quietly(long ms) {
@@ -431,23 +448,24 @@ public final class Freeze {
 
 	static void body(GameThread t) {
 		t.enter();
-		// Started while the rest is being stopped: it hasn't begun, and begins when they go on.
-		if (t.leaf == 0) enter();
-		else synchronized (lock) {
-			while (phase != BACK || turn != t) quietly(0);
-		}
 		boolean leaves = false;
 		try {
-			if (t.leaf == 0) leaveCallback();
-			t.run();
-			leaves = leaving();
+			if (t.leaf == 0) leaves = !begin(t);
+			else synchronized (lock) {
+				while (phase != BACK || turn != t) quietly(0);
+			}
+			if (!leaves) {
+				t.run();
+				leaves = leaving();
+			}
 		} finally {
 			synchronized (lock) {
+				threads.remove(t);
 				if (leaves) {
+					gone.add(t);
 					turn = null;
 				} else {
 					t.state = 2;
-					threads.remove(t);
 				}
 				self = null;
 				t.body = null;
@@ -456,8 +474,18 @@ public final class Freeze {
 		}
 	}
 
-	private static void leaveCallback() {
-		exit();
+	/** One that hasn't run yet: it begins when the game goes. False: off again, the game stopped before that. */
+	private static boolean begin(GameThread t) {
+		synchronized (lock) {
+			while (phase != RUN) {
+				t.arrived = phase == GATHER || (phase == BACK && turn == t) || t.arrived;
+				lock.notifyAll();
+				if (phase == LEAVE && claim(t)) return false;
+				quietly(0);
+			}
+			t.arrived = false;
+			return true;
+		}
 	}
 
 	/** The runtime is about to call the game on one of its own threads: waits while the game is stopped. */
@@ -487,32 +515,38 @@ public final class Freeze {
 		why = "";
 		synchronized (lock) {
 			if (phase != RUN) return false;
-			phase = GATHER;
-			while (true) {
-				boolean all = inCallback == 0;
-				for (GameThread t : threads) all &= t.arrived;
-				if (all) break;
-				long rest = end - System.nanoTime() / 1000000;
-				if (rest <= 0) {
-					if (why.isEmpty()) why = inCallback > 0 ? "in a callback" : "a thread didn't come";
-					phase = RUN;
-					lock.notifyAll();
-					return false;
-				}
-				quietly(rest);
+			// In rounds: one waiting for a lock another was stopped with never comes; let on a moment, it may.
+			while (!gather(Math.min(end, System.nanoTime() / 1000000 + 300))) {
+				if (System.nanoTime() / 1000000 + 30 >= end) return false;
+				quietly(15);
 			}
 			any = true;
 			phase = LEAVE;
-			for (GameThread t : new ArrayList<>(threads)) {
-				t.stack.clear();
-				turn = t;
-				lock.notifyAll();
-				while (turn == t) quietly(0);
-			}
-			turn = null;
+			gone.clear();
+			lock.notifyAll();
+			while (!threads.isEmpty()) quietly(0);
+			threads.addAll(gone);
+			gone.clear();
 			phase = STOPPED;
 			any = false;
 			return true;
+		}
+	}
+
+	private static boolean gather(long end) {
+		phase = GATHER;
+		while (true) {
+			GameThread not = null;
+			for (GameThread t : threads) if (!t.arrived) not = t;
+			if (not == null && inCallback == 0) return true;
+			long rest = end - System.nanoTime() / 1000000;
+			if (rest <= 0) {
+				if (why.isEmpty()) why = not == null ? "in a callback" : not + " didn't come";
+				phase = RUN;
+				lock.notifyAll();
+				return false;
+			}
+			quietly(rest);
 		}
 	}
 
@@ -543,6 +577,7 @@ public final class Freeze {
 			any = true;
 			phase = BACK;
 		}
+		java.util.Collections.reverse(all);
 		for (GameThread t : all) {
 			t.arrived = false;
 			t.launch();
@@ -556,6 +591,8 @@ public final class Freeze {
 			turn = null;
 			any = false;
 			phase = RUN;
+			// Not arrived any more from here: one that hasn't woken yet would count at the next stop.
+			for (GameThread t : threads) t.arrived = false;
 			lock.notifyAll();
 		}
 	}

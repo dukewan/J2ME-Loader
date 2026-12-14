@@ -22,6 +22,7 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.MultiANewArrayInsnNode;
 import org.objectweb.asm.tree.TableSwitchInsnNode;
+import org.objectweb.asm.tree.TryCatchBlockNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.Analyzer;
@@ -145,6 +146,7 @@ public final class Freezer implements Opcodes {
 	private String[] leaf(MethodInsnNode q) {
 		boolean thread = isA(q.owner, THREAD) || isA(q.owner, GAME_THREAD);
 		if (thread && q.getOpcode() == INVOKESTATIC && q.name.equals("sleep")) return new String[]{"sleep", q.desc};
+		if (thread && q.getOpcode() == INVOKESTATIC && q.name.equals("yield") && q.desc.equals("()V")) return new String[]{"pause", q.desc};
 		if (thread && q.name.equals("join") && q.desc.endsWith(")V")) {
 			return new String[]{"join", "(L" + GAME_THREAD + ";" + q.desc.substring(1)};
 		}
@@ -314,6 +316,18 @@ public final class Freezer implements Opcodes {
 			@Override
 			protected Frame<BasicValue> newFrame(Frame<? extends BasicValue> f) {
 				return new Flow(f);
+			}
+
+			/** Taking and letting go a lock doesn't throw; what a catch-all nearer by takes doesn't reach the ones after it. */
+			@Override
+			protected boolean newControlFlowExceptionEdge(int at, TryCatchBlockNode block) {
+				int op = m.instructions.get(at).getOpcode();
+				if (op == MONITORENTER || op == MONITOREXIT) return false;
+				for (TryCatchBlockNode b : m.tryCatchBlocks) {
+					if (b == block) return true;
+					if (b.type == null && m.instructions.indexOf(b.start) <= at && at < m.instructions.indexOf(b.end)) return false;
+				}
+				return true;
 			}
 		};
 		Frame<BasicValue>[] frames = z.analyze(owner, m);
