@@ -278,12 +278,13 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (gone) return;
 		int turn = SizeProbe.turn();
 		if (turn < 0 || turn > 0 && turn != before) {
+			if (turn > 0) Log.e(TAG, "lying down? " + SizeProbe.turnSaid());
 			if (++turnLooks < 120) ui.postDelayed(() -> checkTurn(Math.max(turn, 0)), 1000);
 			else SizeProbe.stopTurn();
 			if (turn > 0) SizeProbe.startTurn();
 			return;
 		}
-		Log.i(TAG, "turn: " + turn + " (" + SizeProbe.turnSaid() + ")");
+		Log.e(TAG, "turn: " + turn + " (" + SizeProbe.turnSaid() + ")");
 		SizeProbe.stopTurn();
 		changeConfig(p -> {
 			p.youdianTurnKnown = true;
@@ -480,7 +481,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (params.youdianSoftFound == 0) {
 			try {
 				params.youdianSoftFound = KeyLayout.motorolaSoftKeys(YoudianInstaller.jarOf(rom)) ? 2 : 1;
-				Log.i(TAG, "soft keys: " + (params.youdianSoftFound == 2 ? "-21 / -22" : "-6 / -7"));
+				Log.e(TAG, "soft keys: " + (params.youdianSoftFound == 2 ? "-21 / -22" : "-6 / -7"));
 			} catch (Throwable e) {
 				params.youdianSoftFound = 1;
 			}
@@ -631,7 +632,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		ProfileModel p = ProfilesManager.loadConfig(dir);
 		if (p == null) return;
 		int[] d = SizeProbe.dominant();
-		Log.i(TAG, "size probe: " + total + " draws, " + (d == null ? "no size" : d[0] + "x" + d[1])
+		Log.e(TAG, "size probe: " + total + " draws, " + (d == null ? "no size" : d[0] + "x" + d[1])
 				+ ", canvas " + p.screenWidth + "x" + p.screenHeight);
 		p.youdianSizeAuto = false;
 		boolean change = d != null && (d[0] != p.screenWidth || d[1] != p.screenHeight) && isPhoneSize(d);
