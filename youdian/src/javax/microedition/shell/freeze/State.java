@@ -66,7 +66,7 @@ import javax.microedition.shell.AppClassLoader;
  */
 public final class State {
 	private static final String TAG = "YoudianJ2me";
-	private static final int FORMAT = 1;
+	private static final int FORMAT = 2;
 
 	/** Why a state can't be made of this game (a class of it, or of the runtime's, that isn't known). */
 	public static final class Unsupported extends IOException {
@@ -112,12 +112,11 @@ public final class State {
 		final HashMap<Class<?>, Integer> classes = new HashMap<>();
 		final ArrayList<String> classNames = new ArrayList<>();
 		String at = "";
+		Set<String> started;
 
 		void write(Head head) throws IOException {
 			out.writeLong(Freeze.now());
-			Set<String> started = Freeze.started();
-			out.writeInt(started.size());
-			for (String s : started) out.writeUTF(s);
+			started = Freeze.started();
 			// The game's classes and their static fields.
 			List<Class<?>> loaded = new ArrayList<>();
 			for (Class<?> c : AppClassLoader.getInstance().gameClasses()) {
@@ -159,6 +158,8 @@ public final class State {
 			DataOutputStream z = new DataOutputStream(new DeflaterOutputStream(whole, fast, 1 << 16));
 			z.writeInt(classNames.size());
 			for (String s : classNames) z.writeUTF(s);
+			z.writeInt(started.size()); // before any object: making one starts its class
+			for (String s : started) z.writeUTF(s);
 			z.writeInt(all.size());
 			z.writeInt(shells.size());
 			shellBytes.writeTo(z);
@@ -583,6 +584,10 @@ public final class State {
 		void read(DataInputStream z, Head head) throws IOException, ClassNotFoundException {
 			classes = new Class<?>[z.readInt()];
 			for (int i = 0; i < classes.length; i++) classes[i] = named(z.readUTF());
+			Set<String> started = new HashSet<>();
+			for (int n = z.readInt(); n > 0; n--) started.add(z.readUTF());
+			Freeze.setQuietInit(started);
+			Freeze.setStarted(started); // (one more starting as it goes is added there)
 			all = new Object[z.readInt() + 1];
 			byte[] b = new byte[z.readInt()];
 			z.readFully(b);
@@ -592,10 +597,6 @@ public final class State {
 			z.readFully(b);
 			in = new DataInputStream(new ByteArrayInputStream(b));
 			Freeze.setClock(in.readLong());
-			Set<String> started = new HashSet<>();
-			for (int n = in.readInt(); n > 0; n--) started.add(in.readUTF());
-			Freeze.setQuietInit(started);
-			Freeze.setStarted(started); // (one more starting as it goes is added there)
 			for (String s : started) Class.forName(s, true, loader); // (their initializers stay out of the way: Freeze.starts)
 			for (int n = in.readInt(); n > 0; n--) {
 				Class<?> c = Class.forName(in.readUTF(), true, loader);
