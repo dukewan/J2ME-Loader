@@ -70,6 +70,45 @@ public final class SizeProbe {
 		}
 	}
 
+	// —— lying down: a landscape game of a portrait phone held on its side draws nearly all its pictures turned ——
+
+	private static volatile boolean turning;
+	private static int plain, right, left;
+
+	public static void startTurn() {
+		synchronized (hits) {
+			plain = right = left = 0;
+		}
+		turning = true;
+	}
+
+	public static void stopTurn() {
+		turning = false;
+	}
+
+	/** A picture drawn with one of Sprite's transforms (0 as it is; 4–7 a quarter turned), or words (0: they can't be turned). */
+	public static void drawn(int transform) {
+		if (!turning) return;
+		synchronized (hits) {
+			if (transform == 5 || transform == 7) right++; // ROT90, MIRROR_ROT90
+			else if (transform == 6 || transform == 4) left++; // ROT270, MIRROR_ROT270
+			else plain++;
+		}
+	}
+
+	/** Canvas.youdianTurn for what was drawn so far: 1 / 2 nearly all turned right / left, 0 not, -1 too little to tell. */
+	public static int turn() {
+		synchronized (hits) {
+			int all = plain + right + left;
+			if (all < 400) return -1;
+			return right > all * 0.75f ? 1 : left > all * 0.75f ? 2 : 0;
+		}
+	}
+
+	public static String turnSaid() {
+		return plain + " plain, " + right + " right, " + left + " left";
+	}
+
 	/** The size most of those draws had, when it's most of them; else null. */
 	public static int[] dominant() {
 		synchronized (hits) {

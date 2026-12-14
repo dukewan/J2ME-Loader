@@ -115,6 +115,10 @@ public class ProfileModel {
 	@SerializedName("YoudianTurn")
 	public int youdianTurn;
 
+	/** Whether the game draws lying down was looked at (SizeProbe.turn) or set by the member: not looked again. */
+	@SerializedName("YoudianTurnKnown")
+	public boolean youdianTurnKnown;
+
 	/** The line of what the buttons press was shown on the game's first run. */
 	@SerializedName("YoudianKeysShown")
 	public boolean youdianKeysShown;

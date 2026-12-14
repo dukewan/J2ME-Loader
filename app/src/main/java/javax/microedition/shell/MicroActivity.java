@@ -207,7 +207,11 @@ public class MicroActivity extends ContextThemeWrapper {
 	public void setSetting(String name, String value) {
 		changeConfig(p -> {
 			switch (name) {
-				case "turn": p.youdianTurn = Integer.parseInt(value); break;
+				case "turn":
+					p.youdianTurn = Integer.parseInt(value);
+					p.youdianTurnKnown = true;
+					SizeProbe.stopTurn();
+					break;
 				case "dpad": p.youdianNumbers = value.equals("1"); break;
 				case "soft": p.youdianSoft = Integer.parseInt(value); break;
 				case "size":
@@ -257,6 +261,42 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private volatile int turnNow;
 	private boolean touching;
+	private String note;
+
+	/** Something to say to the member, once: "turned" — the picture was found lying down and stood up. */
+	public String takeNote() {
+		String n = note;
+		note = null;
+		return n;
+	}
+
+	/**
+	 * A game seen to draw lying down: stood up, the D-pad with it, and said. Looked at again each second till
+	 * two looks in a row agree (a title screen may be drawn otherwise), for two minutes of play at most.
+	 */
+	private void checkTurn(int before) {
+		if (gone) return;
+		int turn = SizeProbe.turn();
+		if (turn < 0 || turn > 0 && turn != before) {
+			if (++turnLooks < 120) ui.postDelayed(() -> checkTurn(Math.max(turn, 0)), 1000);
+			else SizeProbe.stopTurn();
+			if (turn > 0) SizeProbe.startTurn();
+			return;
+		}
+		Log.i(TAG, "turn: " + turn + " (" + SizeProbe.turnSaid() + ")");
+		SizeProbe.stopTurn();
+		changeConfig(p -> {
+			p.youdianTurnKnown = true;
+			p.youdianTurn = turn;
+			Canvas.setYoudianTurn(turn);
+		});
+		if (turn > 0) {
+			if (shown != null) shown.refreshLook();
+			note = "turned";
+		}
+	}
+
+	private int turnLooks;
 
 	/**
 	 * One frame of the player: [bits] its buttons (KeyLayout.forPlayer), a finger at [px], [py] (thousandths of
@@ -560,6 +600,10 @@ public class MicroActivity extends ContextThemeWrapper {
 	private void launch(String clazz) {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
 		if (p != null && p.youdianSizeAuto) startProbe();
+		if (inPlayer && p != null && !p.youdianTurnKnown && p.youdianTurn == 0 && p.screenWidth < p.screenHeight) {
+			SizeProbe.startTurn();
+			ui.postDelayed(() -> checkTurn(0), 2000);
+		}
 		if (!inPlayer && p != null && !p.youdianKeysShown && hasGamepad()) showKeysHint(p);
 		MidletThread.create(microLoader, clazz);
 		started = true;

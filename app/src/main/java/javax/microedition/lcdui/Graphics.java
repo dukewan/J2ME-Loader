@@ -339,6 +339,7 @@ public class Graphics implements
 	}
 
 	public void drawString(String text, int x, int y, int anchor) {
+		SizeProbe.drawn(0);
 		Paint paint = font.paint;
 		if ((anchor & Graphics.RIGHT) != 0) {
 			paint.setTextAlign(Paint.Align.RIGHT);
@@ -364,6 +365,7 @@ public class Graphics implements
 	}
 
 	public void drawImage(Image image, int x, int y, int anchor) {
+		SizeProbe.drawn(0);
 		float lx;
 		if ((anchor & Graphics.RIGHT) != 0) {
 			lx = x - image.getWidth();
@@ -420,6 +422,7 @@ public class Graphics implements
 
 	public void drawRegion(Image image, int x_src, int y_src, int width, int height,
 						   int transform, int x_dst, int y_dst, int anchor) {
+		SizeProbe.drawn(transform);
 		if (width <= 0 || height <= 0) return;
 
 		Rect srcR = rect;
