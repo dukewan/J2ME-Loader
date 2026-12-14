@@ -86,7 +86,7 @@ public final class State {
 	}
 
 	private static final int OBJECT = 1, STRING = 2, BOX = 3, CLASS = 4, PRIMITIVES = 5, ARRAY = 6, IMAGE = 7, GRAPHICS = 8,
-			FONT = 9, DISPLAY = 10, SERIAL = 11, SYSTEM_OUT = 12, RUNTIME = 13, STORE = 14, PLAYER = 15, NOTHING = 16, TEXT = 17;
+			FONT = 9, DISPLAY = 10, SERIAL = 11, SYSTEM_OUT = 12, RUNTIME = 13, STORE = 14, PLAYER = 15, NOTHING = 16, TEXT = 17, SCREEN = 18, CONSTANT = 19;
 
 	private State() {
 	}
@@ -269,6 +269,19 @@ public final class State {
 			} else if (gone(o)) {
 				Log.e(TAG, "state: " + c.getName() + " in " + at + " left out");
 				s.writeByte(NOTHING);
+			} else if (constant(o) >= 0) {
+				s.writeByte(CONSTANT);
+				s.writeByte(constant(o));
+			} else if (handler(base(c)) == FORM) {
+				Class<?> b = base(c);
+				s.writeByte(SCREEN);
+				s.writeInt(cls(c));
+				String[] a = formArgs(b);
+				s.writeByte(a.length);
+				for (String f : a) {
+					Object v = f.startsWith("textField.") ? get(get(o, "textField"), f.substring(10)) : get(o, f);
+					s.writeInt(v instanceof Boolean ? ((Boolean) v ? 1 : 0) : (Integer) v);
+				}
 			} else {
 				known(o);
 				s.writeByte(OBJECT);
@@ -430,7 +443,7 @@ public final class State {
 			}
 			if (o instanceof String || o instanceof Number || o instanceof Boolean || o instanceof Character || o instanceof Class || c == Font.class
 					|| o instanceof Display || c == StringBuffer.class || c == StringBuilder.class || c == Random.class || c == Date.class
-					|| o instanceof Calendar || o instanceof TimeZone || o instanceof PrintStream || o instanceof Runtime || o instanceof RecordStore || gone(o)) return;
+					|| o instanceof Calendar || o instanceof TimeZone || o instanceof PrintStream || o instanceof Runtime || o instanceof RecordStore || gone(o) || constant(o) >= 0) return;
 			for (; isGame(c); c = c.getSuperclass()) for (Field f : fields(c, false)) field(f, o);
 			switch (handler(c)) {
 				case VECTOR: {
@@ -493,6 +506,20 @@ public final class State {
 						}
 					});
 					break;
+				case FORM:
+				case FORM_PART:
+					for (; c != Object.class; c = c.getSuperclass()) {
+						for (Field f : fields(c, false)) {
+							Class<?> t = f.getType();
+							if (java.util.List.class.isAssignableFrom(t)) refs((List<?>) get(o, c, f.getName()));
+							else if (f.getName().equals("textField")) {
+								String text = (String) get(get(o, "textField"), "text");
+								out.writeBoolean(text != null);
+								if (text != null) text(out, text);
+							} else if (formData(f)) field(f, o);
+						}
+					}
+					break;
 				case SOUND:
 					ref(get(o, "soundListener"));
 					ref(get(o, "player"));
@@ -521,7 +548,6 @@ public final class State {
 		head.width = d.readInt();
 		head.height = d.readInt();
 		if (head.width != width || head.height != height) throw new IOException("made at " + head.width + "×" + head.height);
-		Freeze.setQuietInit(true);
 		long clock = Freeze.now();
 		Set<String> started = Freeze.started();
 		boolean done = false;
@@ -532,7 +558,7 @@ public final class State {
 		} catch (ClassNotFoundException | RuntimeException e) {
 			throw new IOException(e.toString(), e);
 		} finally {
-			Freeze.setQuietInit(false);
+			Freeze.setQuietInit(null);
 			if (!done) {
 				Freeze.setClock(clock);
 				Freeze.setStarted(started);
@@ -568,6 +594,8 @@ public final class State {
 			Freeze.setClock(in.readLong());
 			Set<String> started = new HashSet<>();
 			for (int n = in.readInt(); n > 0; n--) started.add(in.readUTF());
+			Freeze.setQuietInit(started);
+			Freeze.setStarted(started); // (one more starting as it goes is added there)
 			for (String s : started) Class.forName(s, true, loader); // (their initializers stay out of the way: Freeze.starts)
 			for (int n = in.readInt(); n > 0; n--) {
 				Class<?> c = Class.forName(in.readUTF(), true, loader);
@@ -583,7 +611,6 @@ public final class State {
 			for (int i = 1; i < all.length; i++) content(all[i]);
 			ready.run();
 			for (Runnable r : later) r.run();
-			Freeze.setStarted(started);
 			Freeze.replace(threads);
 		}
 
@@ -672,6 +699,17 @@ public final class State {
 						throw new IOException(e);
 					}
 				}
+				case SCREEN: {
+					Class<?> c = classes[in.readInt()], b = base(c);
+					int[] a = new int[in.readByte()];
+					for (int i = 0; i < a.length; i++) a[i] = in.readInt();
+					try {
+						return Maker.make(c, b, b.getDeclaredConstructor(formTypes(b)), a);
+					} catch (NoSuchMethodException e) {
+						throw new Unsupported(b.getName());
+					}
+				}
+				case CONSTANT: return CONSTANTS[in.readByte()];
 				case NOTHING: return null;
 				default: throw new IOException("kind " + kind);
 			}
@@ -683,7 +721,7 @@ public final class State {
 			int h = handler(b);
 			if (h < 0) throw new Unsupported(b.getName());
 			try {
-				if (h == FIELDS || h == SOUND || b == Object.class) return Maker.make(c, b, null, false);
+				if (h == FIELDS || h == FORM_PART || h == SOUND || b == Object.class) return Maker.make(c, b, null);
 				Constructor<?> k;
 				try {
 					k = b.getDeclaredConstructor();
@@ -691,7 +729,7 @@ public final class State {
 					if (h == STREAM) return stream(c, b);
 					k = b.getDeclaredConstructor(boolean.class); // GameCanvas
 				}
-				return Maker.make(c, b, k, (c != b && h == CANVAS));
+				return Maker.make(c, b, k, 0);
 			} catch (NoSuchMethodException e) {
 				throw new Unsupported(b.getName());
 			}
@@ -841,7 +879,7 @@ public final class State {
 			}
 			if (o instanceof String || o instanceof Number || o instanceof Boolean || o instanceof Character || o instanceof Class || c == Font.class
 					|| o instanceof Display || c == StringBuffer.class || c == StringBuilder.class || c == Random.class || c == Date.class
-					|| o instanceof Calendar || o instanceof TimeZone || o instanceof PrintStream || o instanceof Runtime || o instanceof RecordStore) return;
+					|| o instanceof Calendar || o instanceof TimeZone || o instanceof PrintStream || o instanceof Runtime || o instanceof RecordStore || constant(o) >= 0) return;
 			for (; isGame(c); c = c.getSuperclass()) for (Field f : fields(c, false)) field(f, o);
 			switch (handler(c)) {
 				case VECTOR: {
@@ -902,6 +940,20 @@ public final class State {
 						}
 					}, later);
 					break;
+				case FORM:
+				case FORM_PART:
+					for (; c != Object.class; c = c.getSuperclass()) {
+						for (Field f : fields(c, false)) {
+							Class<?> t = f.getType();
+							if (java.util.List.class.isAssignableFrom(t)) {
+								List<Object> l = (List<Object>) get(o, c, f.getName());
+								l.clear();
+								l.addAll(refs());
+							} else if (f.getName().equals("textField")) set(get(o, "textField"), "text", in.readBoolean() ? text(in) : null);
+							else if (formData(f)) field(f, o);
+						}
+					}
+					break;
 				case SOUND: {
 					Object listener = ref(), player = ref();
 					set(o, "soundListener", listener);
@@ -943,7 +995,7 @@ public final class State {
 		DataInputStream in();
 	}
 
-	private static final int PLAIN = 0, VECTOR = 1, TABLE = 2, THREAD = 3, CANVAS = 4, TASK = 5, TIMER = 6, TIMER_IMPL = 7, SOUND = 8, STREAM = 9, FIELDS = 10;
+	private static final int PLAIN = 0, VECTOR = 1, TABLE = 2, THREAD = 3, CANVAS = 4, TASK = 5, TIMER = 6, TIMER_IMPL = 7, SOUND = 8, STREAM = 9, FIELDS = 10, FORM = 11, FORM_PART = 12;
 	/** A Canvas's own that a state keeps; the rest is the screen's it is on. */
 	private static final String[] CANVAS_FIELDS = {"fullscreen", "width", "height", "maxHeight", "offscreen", "offscreenCopy", "visible", "sizeChangedCalled",
 			"skipLeftSoft", "skipRightSoft"};
@@ -969,12 +1021,65 @@ public final class State {
 		if (Throwable.class.isAssignableFrom(b)) return PLAIN;
 		if (b == InputStream.class || b == OutputStream.class) return PLAIN;
 		if (b.getClassLoader() != State.class.getClassLoader()) return -1;
+		if (formArgs(b) != null) return FORM;
+		if (b == javax.microedition.lcdui.list.CompoundItem.class) return FORM_PART;
 		// The runtime's plain ones (Sprite, Command…): all their fields; what those hold is asked in its turn.
 		if (Displayable.class.isAssignableFrom(b) || javax.microedition.lcdui.Item.class.isAssignableFrom(b)
 				|| javax.microedition.media.Control.class.isAssignableFrom(b) || n.startsWith("javax.microedition.m3g.")
 				|| n.startsWith("com.mascotcapsule.") || n.startsWith("javax.microedition.media.") || n.startsWith("javax.microedition.rms.")
 				|| n.startsWith("ru.woesss.")) return -1;
 		return FIELDS;
+	}
+
+	// The lists and forms: made by their own constructors (these fields' values its numbers), their data put in, no view:
+	// that is made as they come to be shown.
+	private static String[] formArgs(Class<?> b) {
+		if (b == javax.microedition.lcdui.Form.class || b == javax.microedition.lcdui.Alert.class
+				|| b == javax.microedition.lcdui.CustomItem.class) return new String[0];
+		if (b == javax.microedition.lcdui.List.class) return new String[]{"listType"};
+		if (b == javax.microedition.lcdui.ChoiceGroup.class) return new String[]{"choiceType"};
+		if (b == javax.microedition.lcdui.TextBox.class || b == javax.microedition.lcdui.TextField.class)
+			return new String[]{"textField.maxSize", "textField.constraints"};
+		if (b == javax.microedition.lcdui.StringItem.class) return new String[]{"appearanceMode"};
+		if (b == javax.microedition.lcdui.ImageItem.class) return new String[]{"layoutmode", "appearanceMode"};
+		if (b == javax.microedition.lcdui.Gauge.class) return new String[]{"interactive", "maxValue", "value"};
+		if (b == javax.microedition.lcdui.DateField.class) return new String[]{"mode"};
+		if (b == javax.microedition.lcdui.Spacer.class) return new String[]{"width", "height"};
+		return null;
+	}
+
+	private static Class<?>[] formTypes(Class<?> b) {
+		Class<?> s = String.class, i = int.class;
+		if (b == javax.microedition.lcdui.Form.class || b == javax.microedition.lcdui.Alert.class
+				|| b == javax.microedition.lcdui.CustomItem.class) return new Class<?>[]{s};
+		if (b == javax.microedition.lcdui.TextBox.class || b == javax.microedition.lcdui.TextField.class) return new Class<?>[]{s, s, i, i};
+		if (b == javax.microedition.lcdui.StringItem.class) return new Class<?>[]{s, s, i};
+		if (b == javax.microedition.lcdui.ImageItem.class) return new Class<?>[]{s, Image.class, i, s, i};
+		if (b == javax.microedition.lcdui.Gauge.class) return new Class<?>[]{s, boolean.class, i, i};
+		if (b == javax.microedition.lcdui.Spacer.class) return new Class<?>[]{i, i};
+		return new Class<?>[]{s, i};
+	}
+
+	/** A list's or a form's field that is the game's doing, not its view's. */
+	private static boolean formData(Field f) {
+		Class<?> t = f.getType();
+		if (t.isPrimitive()) {
+			String n = f.getName();
+			return !Modifier.isFinal(f.getModifiers()) && !n.equals("tickerMode") && !n.equals("labelmode") && !n.equals("spinnerInitialized");
+		}
+		return t == String.class || t == Image.class || t == Font.class || t == Command.class || t == Command[].class || t == Ticker.class
+				|| t == Calendar.class || t == javax.microedition.lcdui.AlertType.class || Displayable.class.isAssignableFrom(t)
+				|| javax.microedition.lcdui.Item.class.isAssignableFrom(t) || t.isInterface() && t.getName().startsWith("javax.microedition.lcdui.");
+	}
+
+	/** The runtime's own that a game asks "is it this one" of. */
+	private static final Object[] CONSTANTS = {javax.microedition.lcdui.List.SELECT_COMMAND, javax.microedition.lcdui.Alert.DISMISS_COMMAND,
+			javax.microedition.lcdui.AlertType.ALARM, javax.microedition.lcdui.AlertType.CONFIRMATION, javax.microedition.lcdui.AlertType.ERROR,
+			javax.microedition.lcdui.AlertType.INFO, javax.microedition.lcdui.AlertType.WARNING};
+
+	private static int constant(Object o) {
+		for (int i = 0; i < CONSTANTS.length; i++) if (CONSTANTS[i] == o) return i;
+		return -1;
 	}
 
 	private static boolean isGame(Class<?> c) {
@@ -1032,6 +1137,14 @@ public final class State {
 	static Object get(Object o, String name) throws IOException {
 		try {
 			return find(runtime(o), name).get(o);
+		} catch (IllegalAccessException e) {
+			throw new IOException(e);
+		}
+	}
+
+	private static Object get(Object o, Class<?> c, String name) throws IOException {
+		try {
+			return find(c, name).get(o);
 		} catch (IllegalAccessException e) {
 			throw new IOException(e);
 		}

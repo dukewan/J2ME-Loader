@@ -384,7 +384,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		try {
 			if (gone || MidletThread.midlet() == null) throw new java.io.IOException("not started");
 			if (!canFreeze()) throw new java.io.IOException("not converted for it");
-			if (current != null && !(current instanceof Canvas)) throw new java.io.IOException("a list or a form is up");
+			if (current instanceof Alert) throw new java.io.IOException("an alert is up");
 			State.Kept b;
 			long t1;
 			if (!Freeze.stop(ms)) throw new java.io.IOException("can't be stopped: " + Freeze.why());
@@ -458,18 +458,27 @@ public class MicroActivity extends ContextThemeWrapper {
 				Freeze.go();
 				throw e;
 			}
-			Canvas old = shown;
+			Displayable old = current;
 			MidletThread.restore(h.midlet, h.midletState);
 			javax.microedition.lcdui.Display.restore(h.current, h.serially);
 			current = h.current;
-			shown = (Canvas) h.current;
+			shown = null;
 			heldBits = 0;
 			onPhone.clear();
 			State.forget();
 			Freeze.go();
 			runOnUiThread(() -> {
-				if (old != null) old.detachRestored();
-				if (shown != null) shown.attachRestored();
+				if (old instanceof Canvas) ((Canvas) old).detachRestored();
+				else if (old != null) old.clearDisplayableView();
+				if (h.current instanceof Canvas) {
+					binding.displayableContainer.removeAllViews();
+					binding.midletFrame.setBackgroundColor(Color.TRANSPARENT);
+					binding.titleView.setVisibility(View.GONE);
+					shown = (Canvas) h.current;
+					shown.attachRestored();
+				} else if (h.current != null) {
+					new SetCurrentEvent(null, h.current).process();
+				}
 				// It plays at once (the menu goes away with it; staying, the game rests again in a moment).
 				resting = false;
 				visible = true;

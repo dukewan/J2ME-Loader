@@ -43,7 +43,8 @@ public final class Freeze {
 		}
 	};
 	private static volatile long clock;
-	private static volatile boolean quietInit;
+	/** A state being put in: the classes it has the fields of, whose initializers don't run. Others start as ever. */
+	private static volatile Set<String> quietInit;
 	private static Set<String> started = new HashSet<>();
 
 	/** Whether a class is the game's (set by its loader). */
@@ -76,7 +77,10 @@ public final class Freeze {
 		synchronized (started) {
 			started.add(name);
 		}
-		return !quietInit;
+		Set<String> quiet = quietInit;
+		if (quiet == null || quiet.contains(name)) return quiet == null;
+		android.util.Log.e("YoudianJ2me", "state: " + name + " starts as it is loaded");
+		return true;
 	}
 
 	static Set<String> started() {
@@ -89,8 +93,8 @@ public final class Freeze {
 		started = new HashSet<>(names);
 	}
 
-	static void setQuietInit(boolean on) {
-		quietInit = on;
+	static void setQuietInit(Set<String> names) {
+		quietInit = names;
 	}
 
 	public static boolean leaving() {
