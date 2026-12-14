@@ -51,13 +51,23 @@ public class Sound {
 			8618, 9130, 9673, 10249, 10858, 11504, 12188, 12912
 	};
 
-	private final PlayerListener playerListener = (player, event, eventData) -> {
-		switch (event) {
-			case END_OF_MEDIA, STOPPED -> postEvent(SOUND_STOPPED);
-			case STARTED -> postEvent(SOUND_PLAYING);
-			case CLOSED -> postEvent(SOUND_UNINITIALIZED);
-		}
-	};
+	private PlayerListener playerListener = listener();
+
+	private PlayerListener listener() {
+		return (player, event, eventData) -> {
+			switch (event) {
+				case END_OF_MEDIA, STOPPED -> postEvent(SOUND_STOPPED);
+				case STARTED -> postEvent(SOUND_PLAYING);
+				case CLOSED -> postEvent(SOUND_UNINITIALIZED);
+			}
+		};
+	}
+
+	/** 游典: back from a state (即时存档), its constructor not run. */
+	public void thawed() {
+		playerListener = listener();
+		if (player != null) player.addPlayerListener(playerListener);
+	}
 
 	private SoundListener soundListener;
 	private Player player;

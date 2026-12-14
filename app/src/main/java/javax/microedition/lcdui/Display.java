@@ -84,6 +84,18 @@ public class Display {
 		queue.postEvent(event);
 	}
 
+	/** 游典: another game state in place of this one (即时存档). */
+	public static void restore(Displayable now, java.util.List<Runnable> serially) {
+		queue.clear();
+		if (instance == null) instance = new Display();
+		instance.current = now;
+		for (Runnable r : serially) postEvent(RunnableEvent.getInstance(r));
+	}
+
+	public static java.util.List<Runnable> serially() {
+		return queue.serially();
+	}
+
 	static EventQueue getEventQueue() {
 		return queue;
 	}

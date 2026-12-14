@@ -39,6 +39,12 @@ public class AppClassLoader extends DexClassLoader {
 	private static final String TAG = AppClassLoader.class.getName();
 
 	private static AppClassLoader instance;
+	/** 游典: the game's classes loaded so far (即时存档). */
+	private final java.util.concurrent.ConcurrentHashMap<String, Class<?>> game = new java.util.concurrent.ConcurrentHashMap<>();
+
+	public java.util.Collection<Class<?>> gameClasses() {
+		return game.values();
+	}
 	private static ZipFile zipFile;
 	private static String dataDir;
 	private static File oldResDir;
@@ -49,6 +55,7 @@ public class AppClassLoader extends DexClassLoader {
 			throw new NullPointerException("App path is null");
 		oldResDir = new File(appDir, Config.MIDLET_RES_DIR);
 		instance = this;
+		javax.microedition.shell.freeze.Freeze.setGame(game::containsKey);
 		setDataDir(appDir);
 		File jar = new File(appDir, Config.MIDLET_RES_FILE);
 		zipFile = jar.exists() ? new ZipFile(jar) : null;
@@ -160,6 +167,12 @@ public class AppClassLoader extends DexClassLoader {
 		return null;
 	}
 
+	/** 游典: a state wasn't loaded after all: the running game's again. */
+	static void back(AppClassLoader was) {
+		instance = was;
+		javax.microedition.shell.freeze.Freeze.setGame(was.game::containsKey);
+	}
+
 	public static AppClassLoader getInstance() {
 		return instance;
 	}
@@ -175,6 +188,7 @@ public class AppClassLoader extends DexClassLoader {
 		try {
 			// Try to load the class from the URLs of this classloader
 			Class<?> localClass = findClass(name);
+			game.put(name, localClass);
 			if (resolve) {
 				resolveClass(localClass);
 			}

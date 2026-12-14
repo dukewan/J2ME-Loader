@@ -51,9 +51,65 @@ import java.util.Date;
  * scheduling. Multiple threads can share a single timer without
  * synchronization.
  */
-public class Timer {
+public class Timer implements javax.microedition.shell.freeze.State.Freezes {
 
-    private static final class TimerImpl extends Thread {
+    /** 游典: every timer running, for 即时存档. */
+    private static final java.util.Set<TimerImpl> every = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    public static java.util.List<Object> running() {
+        synchronized (every) {
+            return new java.util.ArrayList<>(every);
+        }
+    }
+
+    /** A state takes the game's place: its timers end. */
+    public static void stop(java.util.List<Object> l) {
+        for (Object o : l) ((TimerImpl) o).cancel();
+    }
+
+    @Override
+    public void freeze(javax.microedition.shell.freeze.State.Writer w) throws java.io.IOException {
+        w.ref(impl);
+    }
+
+    @Override
+    public void thaw(javax.microedition.shell.freeze.State.Reader r, java.util.List<Runnable> later) throws java.io.IOException {
+        impl.cancel(); // the one its constructor made
+        impl = (TimerImpl) r.ref();
+    }
+
+    private static final class TimerImpl extends Thread implements javax.microedition.shell.freeze.State.Freezes {
+
+        /** 游典: for a state's. */
+        TimerImpl() {
+            this("Timer", false);
+        }
+
+        @Override
+        public void freeze(javax.microedition.shell.freeze.State.Writer w) throws java.io.IOException {
+            synchronized (this) {
+                w.out().writeBoolean(cancelled);
+                w.out().writeBoolean(finished);
+                int n = 0;
+                for (int i = 0; i < tasks.size; i++) if (!tasks.timers[i].cancelled) n++;
+                w.out().writeInt(n);
+                for (int i = 0; i < tasks.size; i++) if (!tasks.timers[i].cancelled) w.ref(tasks.timers[i]);
+            }
+        }
+
+        @Override
+        public void thaw(javax.microedition.shell.freeze.State.Reader r, java.util.List<Runnable> later) throws java.io.IOException {
+            boolean gone = r.in().readBoolean(), last = r.in().readBoolean();
+            TimerTask[] l = new TimerTask[r.in().readInt()];
+            for (int i = 0; i < l.length; i++) l[i] = (TimerTask) r.ref();
+            later.add(() -> {
+                synchronized (this) {
+                    for (TimerTask t : l) insertTask(t);
+                    finished = last;
+                    if (gone) cancel();
+                }
+            });
+        }
 
         private static final class TimerHeap {
             private int DEFAULT_HEAP_SIZE = 256;
@@ -191,6 +247,7 @@ public class Timer {
         TimerImpl(String name, boolean isDaemon) {
             this.setName(name);
             this.setDaemon(isDaemon);
+            every.add(this);
             this.start();
         }
 
@@ -200,6 +257,14 @@ public class Timer {
          */
         @Override
         public void run() {
+            try {
+                loop();
+            } finally {
+                every.remove(this);
+            }
+        }
+
+        private void loop() {
             while (true) {
                 TimerTask task;
                 synchronized (this) {
@@ -238,6 +303,15 @@ public class Timer {
                         // sleep!
                         try {
                             this.wait(timeToSleep);
+                        } catch (InterruptedException ignored) {
+                        }
+                        continue;
+                    }
+
+                    // 游典: not while the game is stopped (Freeze); asked without this lock, its time seen again after.
+                    if (javax.microedition.shell.freeze.Freeze.isStopped()) {
+                        try {
+                            this.wait(20);
                         } catch (InterruptedException ignored) {
                         }
                         continue;
@@ -282,6 +356,7 @@ public class Timer {
                 }
 
                 boolean taskCompletedNormally = false;
+                javax.microedition.shell.freeze.Freeze.enter();
                 try {
                     task.run();
                     taskCompletedNormally = true;
@@ -291,6 +366,7 @@ public class Timer {
                     taskCompletedNormally = true;
                 // End changes
                 } finally {
+                    javax.microedition.shell.freeze.Freeze.exit();
                     if (!taskCompletedNormally) {
                         synchronized (this) {
                             cancelled = true;
@@ -353,7 +429,7 @@ public class Timer {
     }
 
     /* This object will be used in synchronization purposes */
-    private final TimerImpl impl;
+    private TimerImpl impl;
 
     // Used to finalize thread
     @SuppressWarnings("unused")

@@ -160,6 +160,13 @@ public class MicroLoader {
 		return midlets;
 	}
 
+	/** 游典: the game's classes afresh, none of them run yet (a state is about to be put in them). */
+	ClassLoader freshLoader() {
+		File dexOptDir = new File(context.getCodeCacheDir(), Config.DEX_OPT_CACHE_DIR);
+		return new AppClassLoader(new File(dexOptDir, appDirName).getAbsolutePath(), dexOptDir.getAbsolutePath(),
+				MicroLoader.class.getClassLoader(), appDir);
+	}
+
 	MIDlet loadMIDlet(String mainClass) throws ClassNotFoundException, InstantiationException,
 			IllegalAccessException, NoSuchMethodException, InvocationTargetException, IOException {
 		if (BuildConfig.FULL_EMULATOR) {

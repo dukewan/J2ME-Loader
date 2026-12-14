@@ -36,6 +36,24 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 		return thread;
 	});
 	private TimeBase timeBase;
+	private static final java.util.Set<BasePlayer> every = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+	public static java.util.List<BasePlayer> every() {
+		synchronized (every) {
+			return new ArrayList<>(every);
+		}
+	}
+
+	/** 游典: a state is about to take the game's place: its sounds end, its listeners not told. */
+	public static void close(java.util.List<BasePlayer> l) {
+		for (BasePlayer p : l) {
+			p.listeners.clear();
+			try {
+				p.close();
+			} catch (Throwable ignored) {
+			}
+		}
+	}
 	protected int state;
 	private int loopCount;
 
@@ -46,6 +64,9 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 
 	public BasePlayer() {
 		state = UNREALIZED;
+		synchronized (every) {
+			every.add(this);
+		}
 
 		mute = false;
 		level = 100;
@@ -117,7 +138,14 @@ public class BasePlayer implements Player, VolumeControl, PanControl {
 	public synchronized void postEvent(String event, Object eventData) {
 		for (PlayerListener listener : listeners) {
 			// Callbacks should be async
-			callbackExecutor.execute(() -> listener.playerUpdate(this, event, eventData));
+			callbackExecutor.execute(() -> {
+				javax.microedition.shell.freeze.Freeze.enter(); // 游典: not while the game is stopped
+				try {
+					listener.playerUpdate(this, event, eventData);
+				} finally {
+					javax.microedition.shell.freeze.Freeze.exit();
+				}
+			});
 		}
 	}
 

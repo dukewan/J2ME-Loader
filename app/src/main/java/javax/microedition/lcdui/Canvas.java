@@ -1614,6 +1614,24 @@ public abstract class Canvas extends Displayable {
 		view.setVisibility(true);
 	}
 
+	/** Back from a state (即时存档), as it was shown: nothing told, its last picture up at once, then asked to paint. */
+	public void attachRestored() {
+		updateSize();
+		OverlayView view = ContextHolder.getActivity().binding.overlayView;
+		view.addLayer(softBar, 0);
+		view.setVisibility(true);
+		synchronized (bufferLock) {
+			frameMade++;
+		}
+		repaintInternal();
+	}
+
+	/** Off the screen for a state: the game it was isn't there any more, and nothing is told. */
+	public void detachRestored() {
+		OverlayView view = ContextHolder.getActivity().binding.overlayView;
+		view.removeLayer(softBar);
+	}
+
 	/** The canvas took another size while shown: the game told. */
 	public void sizeChanged() {
 		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.SIZE_CHANGED, width, height));

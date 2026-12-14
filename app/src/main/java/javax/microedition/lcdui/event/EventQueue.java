@@ -135,6 +135,19 @@ public class EventQueue implements Runnable {
 		}
 	}
 
+	/** 游典: the callSerially calls waiting, in order (即时存档). */
+	public java.util.List<Runnable> serially() {
+		java.util.List<Runnable> l = new java.util.ArrayList<>();
+		synchronized (queue) {
+			if (!queue.isEmpty()) {
+				for (javax.microedition.util.LinkedEntry<Event> e = queue.firstEntry(); e != null && e.getElement() != null; e = e.nextEntry()) {
+					if (e.getElement() instanceof RunnableEvent) l.add(((RunnableEvent) e.getElement()).runnable());
+				}
+			}
+		}
+		return l;
+	}
+
 	/**
 	 * Start the event loop.
 	 * Repeated calls to this method are ignored.
@@ -174,16 +187,25 @@ public class EventQueue implements Runnable {
 
 			while (enabled) {
 
-				Event event;
-				synchronized (queue) {
-					event = queue.removeFirst();
+				Event event = null;
+				if (!queue.isEmpty()) {
+					// 游典: not while the game is stopped; the event stays in the queue meanwhile (Freeze).
+					javax.microedition.shell.freeze.Freeze.enter();
+					try {
+						synchronized (queue) {
+							event = queue.removeFirst();
+						}
+						if (event != null) {
+							synchronized (callbackLock) {
+								event.run();
+							}
+						}
+					} finally {
+						javax.microedition.shell.freeze.Freeze.exit();
+					}
 				}
 
-				if (event != null) {
-					synchronized (callbackLock) {
-						event.run();
-					}
-				} else {
+				if (event == null) {
 					synchronized (waiter) {
 						if (continuerun) {
 							continuerun = false;

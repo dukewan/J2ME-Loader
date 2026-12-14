@@ -425,6 +425,10 @@ public final class Freeze {
 		return false;
 	}
 
+	public static boolean isStopped() {
+		return phase != RUN;
+	}
+
 	/** What kept the last {@link #stop} from working. */
 	public static String why() {
 		return why;

@@ -127,8 +127,31 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 		}
 	}
 
+	/** 游典: 即时存档 asks for the MIDlet and puts another in its place. */
+	static MIDlet midlet() {
+		return instance == null ? null : instance.midlet;
+	}
+
+	static int state() {
+		return instance == null ? UNINITIALIZED : instance.state;
+	}
+
+	static void restore(MIDlet midlet, int state) {
+		instance.midlet = midlet;
+		instance.state = state;
+	}
+
 	@Override
 	public boolean handleMessage(@NonNull Message msg) {
+		javax.microedition.shell.freeze.Freeze.enter(); // not while the game is stopped
+		try {
+			return handle(msg);
+		} finally {
+			javax.microedition.shell.freeze.Freeze.exit();
+		}
+	}
+
+	private boolean handle(Message msg) {
 		switch (msg.what) {
 			case INIT:
 				if (state != UNINITIALIZED) {

@@ -41,6 +41,10 @@ public class RunnableEvent extends Event {
 		return instance;
 	}
 
+	Runnable runnable() {
+		return runnable;
+	}
+
 	@Override
 	public void process() {
 		runnable.run();

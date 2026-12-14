@@ -1,7 +1,7 @@
 // 游典's Java 手机游戏 as a libretro core (Apache 2.0, as the runtime): to the player it is a core like any
 // other; the game itself runs in this process's own Android runtime (J2ME Loader's MIDP classes, loaded by the
 // App: J2meCore.kt), and this hands its picture and its keys across. Sound is the runtime's own (Oboe, MediaPlayer),
-// so the player is given silence to keep time by. No save states: a running Java game can't be put in a file.
+// so the player is given silence to keep time by.
 #include <jni.h>
 #include <android/log.h>
 #include <cmath>
@@ -16,7 +16,7 @@
 namespace {
 JavaVM *vm = nullptr;
 jclass core = nullptr;
-jmethodID openM = nullptr, frameM = nullptr, closeM = nullptr, namesM = nullptr;
+jmethodID openM = nullptr, frameM = nullptr, closeM = nullptr, namesM = nullptr, saveM = nullptr, loadM = nullptr;
 std::vector<std::string> names;
 int way = -1; // the right stick's, an index into the keypad without its 5 (-1: let go)
 jobject pixels = nullptr;
@@ -69,6 +69,8 @@ RETRO_API void retro_init() {
     frameM = e->GetStaticMethodID(core, "frame", "(IIIZLjava/nio/ByteBuffer;[IZ)Z");
     namesM = e->GetStaticMethodID(core, "names", "()[Ljava/lang/String;");
     closeM = e->GetStaticMethodID(core, "close", "()V");
+    saveM = e->GetStaticMethodID(core, "saveState", "()[B");
+    loadM = e->GetStaticMethodID(core, "loadState", "([B)Z");
     if (threw(e)) { core = nullptr; return; }
     raw.resize(kMax * kMax);
     shown.assign(kMax * kMax, 0);
@@ -104,6 +106,8 @@ RETRO_API bool retro_load_game(const retro_game_info *game) {
     retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
     if (!env_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format)) return false;
     env_cb(RETRO_ENVIRONMENT_GET_CAN_DUPE, &dupe);
+    uint64_t quirks = RETRO_SERIALIZATION_QUIRK_CORE_VARIABLE_SIZE | RETRO_SERIALIZATION_QUIRK_MUST_INITIALIZE;
+    env_cb(RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS, &quirks);
     // What each button is on the phone, for the player's 按键映射 (the D-pad aside).
     if (auto list = static_cast<jobjectArray>(e->CallStaticObjectMethod(core, namesM)); !threw(e) && list) {
         std::vector<retro_input_descriptor> d;
@@ -203,9 +207,38 @@ RETRO_API void retro_run() {
     audio_cb(silence, kRate / kFps);
 }
 RETRO_API void retro_reset() {}
-RETRO_API size_t retro_serialize_size() { return 0; }
-RETRO_API bool retro_serialize(void *, size_t) { return false; }
-RETRO_API bool retro_unserialize(const void *, size_t) { return false; }
+// 即时存档: the size asked makes the state (it is another size each time), taken by the serialize that follows.
+static std::vector<uint8_t> made;
+RETRO_API size_t retro_serialize_size() {
+    made.clear();
+    JNIEnv *e = env();
+    if (!e || !core) return 0;
+    auto b = static_cast<jbyteArray>(e->CallStaticObjectMethod(core, saveM));
+    if (threw(e) || !b) return 0;
+    made.resize((size_t)e->GetArrayLength(b));
+    e->GetByteArrayRegion(b, 0, (jsize)made.size(), reinterpret_cast<jbyte *>(made.data()));
+    e->DeleteLocalRef(b);
+    return made.size();
+}
+RETRO_API bool retro_serialize(void *out, size_t size) {
+    if (made.empty() || size < made.size()) return false;
+    memcpy(out, made.data(), made.size());
+    made.clear();
+    made.shrink_to_fit();
+    return true;
+}
+RETRO_API bool retro_unserialize(const void *in, size_t size) {
+    JNIEnv *e = env();
+    if (!e || !core || !size) return false;
+    jbyteArray b = e->NewByteArray((jsize)size);
+    if (threw(e) || !b) return false;
+    e->SetByteArrayRegion(b, 0, (jsize)size, static_cast<const jbyte *>(in));
+    bool ok = e->CallStaticBooleanMethod(core, loadM, b);
+    if (threw(e)) ok = false;
+    e->DeleteLocalRef(b);
+    have = false; // its picture, whatever was up
+    return ok;
+}
 RETRO_API void retro_cheat_reset() {}
 RETRO_API void retro_cheat_set(unsigned, bool, const char *) {}
 RETRO_API unsigned retro_get_region() { return RETRO_REGION_NTSC; }

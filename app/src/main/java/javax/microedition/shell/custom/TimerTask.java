@@ -24,7 +24,30 @@ package javax.microedition.shell.custom;
  * @see Timer
  * @see Object#wait(long)
  */
-public abstract class TimerTask implements Runnable {
+public abstract class TimerTask implements Runnable, javax.microedition.shell.freeze.State.Freezes {
+    // 游典: 即时存档 — its times from now on.
+    @Override
+    public void freeze(javax.microedition.shell.freeze.State.Writer w) throws java.io.IOException {
+        long now = System.currentTimeMillis();
+        w.out().writeBoolean(cancelled);
+        w.out().writeLong(when > 0 ? Math.max(0, when - now) : -1);
+        w.out().writeLong(period);
+        w.out().writeBoolean(fixedRate);
+        w.out().writeLong(scheduledTime > 0 ? now - scheduledTime : -1);
+    }
+
+    @Override
+    public void thaw(javax.microedition.shell.freeze.State.Reader r, java.util.List<Runnable> later) throws java.io.IOException {
+        long now = System.currentTimeMillis();
+        cancelled = r.in().readBoolean();
+        long left = r.in().readLong();
+        when = left < 0 ? 0 : now + left;
+        period = r.in().readLong();
+        fixedRate = r.in().readBoolean();
+        long ago = r.in().readLong();
+        scheduledTime = ago < 0 ? 0 : now - ago;
+    }
+
     /* Lock object for synchronization. It's also used by Timer class. */
     final Object lock = new Object();
 

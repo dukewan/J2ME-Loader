@@ -52,6 +52,8 @@ import java.io.FileOutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import javax.microedition.shell.freeze.Freeze;
+import javax.microedition.shell.freeze.State;
 import javax.microedition.lcdui.Alert;
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Displayable;
@@ -348,6 +350,112 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (current != null) current.pressSoft(left);
 	}
 
+	// ---- 即时存档 -----------------------------------------------------------------------------------------
+
+	private volatile String stateWhy;
+
+	/** Why the last {@link #saveState} or {@link #loadState} didn't work; null when it did. */
+	public String stateWhy() {
+		return stateWhy;
+	}
+
+	/** Which game a state is of: the same .jar only. */
+	private String gameStamp() throws java.io.IOException {
+		File jar = YoudianInstaller.jarOf(rom);
+		return jar.length() + " " + Config.RUNTIME_STAMP;
+	}
+
+	/** The game as it stands, or null ({@link #stateWhy}). On the player's thread. */
+	public synchronized byte[] saveState() {
+		long t0 = SystemClock.uptimeMillis();
+		try {
+			if (gone || MidletThread.midlet() == null) throw new java.io.IOException("not started");
+			if (!canFreeze()) throw new java.io.IOException("not converted for it");
+			if (current != null && !(current instanceof Canvas)) throw new java.io.IOException("a list or a form is up");
+			if (!Freeze.stop(2000)) throw new java.io.IOException("can't be stopped: " + Freeze.why());
+			try {
+				State.Head h = new State.Head();
+				h.midlet = MidletThread.midlet();
+				h.midletState = MidletThread.state();
+				h.current = current;
+				h.serially.addAll(javax.microedition.lcdui.Display.serially());
+				h.timers.addAll(javax.microedition.shell.custom.Timer.running());
+				h.width = Displayable.getVirtualWidth();
+				h.height = Displayable.getVirtualHeight();
+				long t1 = SystemClock.uptimeMillis();
+				byte[] b = State.save(h, gameStamp());
+				Log.e(TAG, "state saved: stopped in " + (t1 - t0) + " ms, written in " + (SystemClock.uptimeMillis() - t1) + " ms");
+				stateWhy = null;
+				return b;
+			} finally {
+				Freeze.go();
+			}
+		} catch (Throwable e) {
+			stateWhy = e.getMessage();
+			Log.e(TAG, "state not saved: " + e, e instanceof java.io.IOException ? null : e);
+			return null;
+		}
+	}
+
+	private boolean canFreeze() {
+		try {
+			return new String(ru.playsoftware.j2meloader.util.FileUtils.getBytes(new File(appPath + YoudianInstaller.FREEZE_FILE))).equals("ok");
+		} catch (java.io.IOException e) {
+			return false;
+		}
+	}
+
+	/** The game gone on from [state], the one running thrown away. False: as it was, or ({@link #isGone}) nothing left. */
+	public synchronized boolean loadState(byte[] state) {
+		long t0 = SystemClock.uptimeMillis();
+		try {
+			// A game just opened is still starting: waited for.
+			for (int i = 0; i < 100 && MidletThread.midlet() == null; i++) SystemClock.sleep(50);
+			if (gone || MidletThread.midlet() == null) throw new java.io.IOException("not started");
+			if (!Freeze.stop(6000)) throw new java.io.IOException("can't be stopped: " + Freeze.why());
+			AppClassLoader was = AppClassLoader.getInstance();
+			State.Head h;
+			java.util.List<javax.microedition.media.BasePlayer> sounds = javax.microedition.media.BasePlayer.every();
+			java.util.List<Object> timers = javax.microedition.shell.custom.Timer.running();
+			try {
+				h = State.load(state, gameStamp(), Displayable.getVirtualWidth(), Displayable.getVirtualHeight(), microLoader.freshLoader(), () -> {
+					// Read and understood: the old game's sounds and timers go now.
+					javax.microedition.media.BasePlayer.close(sounds);
+					javax.microedition.shell.custom.Timer.stop(timers);
+				});
+			} catch (Throwable e) {
+				AppClassLoader.back(was);
+				Freeze.go();
+				throw e;
+			}
+			Canvas old = shown;
+			MidletThread.restore(h.midlet, h.midletState);
+			javax.microedition.lcdui.Display.restore(h.current, h.serially);
+			current = h.current;
+			shown = (Canvas) h.current;
+			heldBits = 0;
+			onPhone.clear();
+			State.forget();
+			Freeze.go();
+			runOnUiThread(() -> {
+				if (old != null) old.detachRestored();
+				if (shown != null) shown.attachRestored();
+				// Saved at the player's menu the game was told of it, as by a call; here it plays.
+				if (!resting) {
+					MidletThread.resumeApp();
+					if (shown != null && !shown.isShown()) shown.postShow();
+				}
+			});
+			Log.e(TAG, "state loaded in " + (SystemClock.uptimeMillis() - t0) + " ms");
+			stateWhy = null;
+			return true;
+		} catch (Throwable e) {
+			stateWhy = e.getMessage();
+			Log.e(TAG, "state not loaded: " + e, e);
+			return false;
+		}
+	}
+
 	public boolean isGone() {
 		return gone;
 	}
@@ -373,6 +481,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	public void create(Bundle extras) {
 		ContextHolder.setAppContext(host);
 		ContextHolder.setCurrentActivity(this);
+		Freeze.painter = c -> ((Canvas) c).serviceRepaints();
 		rom = new File(extras.getString("rom"));
 		key = extras.getString("key");
 		maskDirs = extras.getStringArrayList("maskDirs");
