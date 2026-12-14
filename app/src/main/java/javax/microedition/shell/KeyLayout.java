@@ -152,6 +152,28 @@ public final class KeyLayout {
 		return t;
 	}
 
+	/** The player's buttons by their libretro number (0 B … 15 R3), then the right stick's up, down, left, right. */
+	private static final String[] PLAYER = {"b", "y", "select", "start", null, null, null, null, "a", "x", "l1", "r1",
+			"l2", "r2", "l3", "r3", "rup", "rdown", "rleft", "rright"};
+
+	/** The phone key each of the player's 20 buttons presses (0: none), the D-pad and the picture's turn as {@link #table}. */
+	public static int[] forPlayer(Map<String, Integer> m, int turn) {
+		int[] out = new int[PLAYER.length];
+		boolean numbers = m.get(DPAD) == NUMBERS;
+		for (int i = 0; i < out.length; i++) {
+			int key;
+			switch (i) {
+				case 4: key = numbers ? Canvas.KEY_NUM2 : Canvas.KEY_UP; break;
+				case 5: key = numbers ? Canvas.KEY_NUM8 : Canvas.KEY_DOWN; break;
+				case 6: key = numbers ? Canvas.KEY_NUM4 : Canvas.KEY_LEFT; break;
+				case 7: key = numbers ? Canvas.KEY_NUM6 : Canvas.KEY_RIGHT; break;
+				default: key = m.get(PLAYER[i]);
+			}
+			out[i] = i >= 4 && i <= 7 || i >= 16 ? turned(key, turn) : key;
+		}
+		return out;
+	}
+
 	/** The direction key that lies where [key] was once the phone is on its side ([turn] as Canvas.youdianTurn). */
 	private static int turned(int key, int turn) {
 		if (turn == 0) return key;

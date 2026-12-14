@@ -12,7 +12,7 @@ NDK=${NDK:-$SDK/ndk/27.2.12479018}
 BT=$SDK/build-tools/36.0.0
 ABIS=${ABIS:-arm64-v8a}
 COMMIT=$(git rev-parse --short=7 HEAD)
-if [ -n "$(git status --porcelain -- app dexlib youdian/src youdian/*.sh youdian/*.txt)" ]; then COMMIT="$COMMIT-dirty"; fi
+if [ -n "$(git status --porcelain -- app dexlib youdian/src youdian/libretro youdian/*.sh youdian/*.txt)" ]; then COMMIT="$COMMIT-dirty"; fi
 OUT=youdian/out; WORK=youdian/out/work
 rm -rf "$WORK"; mkdir -p "$WORK/stage/lib" "$OUT"
 
@@ -40,6 +40,10 @@ echo "== ndk-build ($ABIS)"
 for abi in $ABIS; do
   mkdir -p "$WORK/stage/lib/$abi"
   cp "$WORK/ndk-libs/$abi/"*.so "$WORK/stage/lib/$abi/"
+  # The player's way in: the runtime as a libretro core (youdian/libretro).
+  "$NDK"/toolchains/llvm/prebuilt/*/bin/clang++ --target=aarch64-linux-android24 -std=c++17 -O2 -fPIC -shared \
+    -static-libstdc++ -s -Wl,-z,max-page-size=16384 -Wl,--build-id=none -o "$WORK/stage/lib/$abi/j2me_libretro_android.so" \
+    youdian/libretro/j2me_libretro.cpp -llog
 done
 
 echo "== package"

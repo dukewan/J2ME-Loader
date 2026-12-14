@@ -1278,7 +1278,7 @@ public abstract class Canvas extends Displayable {
 			synchronized (bufferLock) {
 				offscreen.copyTo(offscreenCopy);
 			}
-			if (surface == null || !surface.isValid()) {
+			if (!inPlayer && (surface == null || !surface.isValid())) {
 				return;
 			}
 			requestFlushToScreen();
@@ -1591,7 +1591,69 @@ public abstract class Canvas extends Displayable {
 
 	}
 
+	/**
+	 * 游典: inside 游典's own player (a libretro core to it, youdian/libretro): no view and no surface here, the
+	 * finished picture is taken by {@link #takeFrame} and drawn by the player, with its masks and filters.
+	 */
+	private static volatile boolean inPlayer;
+	private int frameMade, frameTaken;
+
+	public static void setInPlayer(boolean on) {
+		inPlayer = on;
+	}
+
+	/** On the player's screen now: what a surface appearing does. */
+	public void attachInPlayer() {
+		updateSize();
+		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.SHOW_NOTIFY));
+		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.SIZE_CHANGED, width, height));
+		sizeChangedCalled = true;
+		repaintInternal();
+		OverlayView view = ContextHolder.getActivity().binding.overlayView;
+		view.addLayer(softBar, 0);
+		view.setVisibility(true);
+	}
+
+	public void postHide() {
+		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.HIDE_NOTIFY));
+	}
+
+	public void postShow() {
+		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.SHOW_NOTIFY));
+		repaintInternal();
+	}
+
+	public void detachInPlayer() {
+		Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.HIDE_NOTIFY));
+		OverlayView view = ContextHolder.getActivity().binding.overlayView;
+		view.removeLayer(softBar);
+		softBar.closeMenu();
+	}
+
+	/**
+	 * The picture, when a new one was finished since the last call (or [any]): its pixels (RGBA, the whole
+	 * bitmap) into [out] and its size into [size] (width, height, the bitmap's width); false for none.
+	 */
+	public boolean takeFrame(java.nio.ByteBuffer out, int[] size, boolean any) {
+		synchronized (bufferLock) {
+			if (offscreenCopy == null || (frameMade == frameTaken && !any)) return false;
+			frameTaken = frameMade;
+			Bitmap b = offscreenCopy.getBitmap();
+			if (b.getRowBytes() != b.getWidth() * 4 || b.getByteCount() > out.capacity()) return false;
+			out.rewind();
+			b.copyPixelsToBuffer(out);
+			size[0] = Math.min(width, b.getWidth());
+			size[1] = Math.min(height, b.getHeight());
+			size[2] = b.getWidth();
+			return true;
+		}
+	}
+
 	private void requestFlushToScreen() {
+		if (inPlayer) {
+			frameMade++;
+			return;
+		}
 		if (graphicsMode == 1) {
 			if (innerView != null) {
 				renderer.requestRender();

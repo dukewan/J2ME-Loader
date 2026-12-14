@@ -73,6 +73,11 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 			instance.state = DESTROYED;
 		}
 		MicroActivity activity = ContextHolder.getActivity();
+		if (activity != null && activity.isInPlayer()) {
+			// The player ends as it does for any game (its history, its sync), and its process with it.
+			activity.midletGone();
+			return;
+		}
 		if (activity != null) {
 			activity.finish();
 		}
@@ -99,7 +104,8 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 
 	static void destroyApp() {
 		Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
-		new Thread(() -> {
+		MicroActivity host = ContextHolder.getActivity();
+		if (host == null || !host.isInPlayer()) new Thread(() -> {
 			try {
 				Thread.sleep(1000);
 			} catch (InterruptedException e) {

@@ -136,6 +136,100 @@ public class MicroActivity extends ContextThemeWrapper {
 		return host;
 	}
 
+	// ---- Inside 游典's own player (PlayerActivity, through the libretro core in youdian/libretro) ----------
+
+	private boolean inPlayer;
+	private volatile Canvas shown;
+	private volatile int[] phoneKeys = new int[20];
+	private int heldBits;
+	private final long[] heldSince = new long[20], repeatedAt = new long[20];
+	private volatile long lastRun;
+	private boolean resting;
+	private volatile boolean gone;
+
+	public boolean isInPlayer() {
+		return inPlayer;
+	}
+
+	/** As {@link #create}, the game's lists and forms over [parent] (the player's screen), its picture by {@link #frame}. */
+	public void createInPlayer(android.view.ViewGroup parent, Bundle extras) {
+		inPlayer = true;
+		Canvas.setInPlayer(true);
+		lastRun = SystemClock.uptimeMillis() + 5000;
+		create(extras);
+		parent.addView(binding.midletFrame, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+				ViewGroup.LayoutParams.MATCH_PARENT));
+		ui.postDelayed(this::watchRuns, 1000);
+	}
+
+	/** The player stopped asking for frames (its menu, another app in front): the game told, as by a phone call. */
+	private void watchRuns() {
+		if (gone) return;
+		boolean rest = SystemClock.uptimeMillis() - lastRun > 400;
+		if (rest != resting && started) {
+			resting = rest;
+			visible = !rest;
+			Canvas c = shown;
+			if (rest) {
+				if (c != null) c.postHide();
+				MidletThread.pauseApp();
+			} else {
+				MidletThread.resumeApp();
+				if (c != null) c.postShow();
+			}
+		}
+		ui.postDelayed(this::watchRuns, 150);
+	}
+
+	/** One frame of the player: [bits] its buttons (KeyLayout.forPlayer); true when [out] has a new picture. */
+	public boolean frame(int bits, java.nio.ByteBuffer out, int[] size, boolean any) {
+		long now = SystemClock.uptimeMillis();
+		lastRun = now;
+		Canvas c = shown;
+		if (c == null) {
+			heldBits = 0;
+			return false;
+		}
+		int[] keys = phoneKeys;
+		for (int i = 0; i < keys.length; i++) {
+			int bit = 1 << i;
+			boolean down = (bits & bit) != 0, was = (heldBits & bit) != 0;
+			if (keys[i] == 0) continue;
+			if (down && !was) {
+				c.postKeyPressed(keys[i]);
+				heldSince[i] = repeatedAt[i] = now;
+			} else if (!down && was) {
+				c.postKeyReleased(keys[i]);
+			} else if (down && now - heldSince[i] > 400 && now - repeatedAt[i] > 50) {
+				c.postKeyRepeated(keys[i]);
+				repeatedAt[i] = now;
+			}
+		}
+		heldBits = bits;
+		return c.takeFrame(out, size, any);
+	}
+
+	/** A list, a form or a text box of the game's is up (Android's own views): the pad is theirs. */
+	public boolean formUp() {
+		return inPlayer && current != null && !(current instanceof Canvas);
+	}
+
+	public boolean isGone() {
+		return gone;
+	}
+
+	void midletGone() {
+		gone = true;
+		runOnUiThread(host::finish);
+	}
+
+	/** The player closes: the game's destroyApp, given a moment to save. The process is the player's to end. */
+	public void closeInPlayer() {
+		if (gone || !started) return;
+		MidletThread.destroyApp();
+		for (int i = 0; i < 40 && !gone; i++) SystemClock.sleep(25);
+	}
+
 	// ---- Called by 游典's host activity -------------------------------------------------------
 
 	/**
@@ -154,8 +248,10 @@ public class MicroActivity extends ContextThemeWrapper {
 
 		host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 		buildViews();
-		host.setContentView(binding.midletFrame);
-		hideSystemUI();
+		if (!inPlayer) {
+			host.setContentView(binding.midletFrame);
+			hideSystemUI();
+		}
 		ContextHolder.setVibration(true);
 		inputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
 
@@ -179,7 +275,7 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private void buildViews() {
 		FrameLayout frame = new FrameLayout(this);
-		frame.setBackgroundColor(Color.BLACK);
+		if (!inPlayer) frame.setBackgroundColor(Color.BLACK);
 		LinearLayout column = new LinearLayout(this);
 		column.setOrientation(LinearLayout.VERTICAL);
 		TextView title = new TextView(this);
@@ -324,6 +420,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private void applyKeys(ProfileModel p) {
 		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
 		KeyMapper.setKeyMapping(p);
+		phoneKeys = KeyLayout.forPlayer(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
 		KeyMapper.setMotorolaSoft((p.youdianSoft == 0 ? p.youdianSoftFound : p.youdianSoft) == 2);
 	}
 
@@ -401,6 +498,12 @@ public class MicroActivity extends ContextThemeWrapper {
 			p.screenHeight = d[1];
 		}
 		ProfilesManager.saveConfig(p);
+		if (change && inPlayer) {
+			// Told by how the game draws, whatever the canvas: the canvas to it at once.
+			Displayable.setVirtualSize(d[0], d[1]);
+			if (shown != null) shown.refreshLook();
+			return;
+		}
 		if (change) {
 			status("按这个游戏原本的屏幕（" + d[0] + "×" + d[1] + "）重新打开…");
 			binding.statusView.setBackgroundColor(Color.BLACK);
@@ -896,6 +999,7 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	@SuppressWarnings("deprecation")
 	private void hideSystemUI() {
+		if (inPlayer) return; // the player's own
 		Window window = host.getWindow();
 		if (android.os.Build.VERSION.SDK_INT >= 30) {
 			window.setDecorFitsSystemWindows(false);
@@ -984,13 +1088,26 @@ public class MicroActivity extends ContextThemeWrapper {
 		@Override
 		public void process() {
 			if (binding.displayableContainer == null) return;
-			if (current != null) {
+			if (inPlayer && current instanceof Canvas) {
+				shown = null;
+				((Canvas) current).detachInPlayer();
+			} else if (current != null) {
 				current.clearDisplayableView();
 			}
 			if (next instanceof Alert) {
 				return;
 			}
 			binding.displayableContainer.removeAllViews();
+			if (inPlayer) {
+				boolean picture = next == null || next instanceof Canvas;
+				binding.midletFrame.setBackgroundColor(picture ? Color.TRANSPARENT : Color.BLACK);
+				if (next instanceof Canvas) {
+					binding.titleView.setVisibility(View.GONE);
+					shown = (Canvas) next;
+					shown.attachInPlayer();
+					return;
+				}
+			}
 			if (next instanceof Canvas) {
 				hideSystemUI();
 				binding.titleView.setVisibility(View.GONE);
