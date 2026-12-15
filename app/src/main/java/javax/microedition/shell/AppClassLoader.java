@@ -36,6 +36,14 @@ import ru.playsoftware.j2meloader.util.IOUtils;
 import ru.woesss.util.zip.ZipFile;
 
 public class AppClassLoader extends DexClassLoader {
+	private static final String[] PHONE_APIS = {"javax.microedition.", "com.nokia.mid.", "com.siemens.mp.", "com.samsung.util.",
+			"com.motorola.", "com.sonyericsson.", "com.vodafone.", "com.mascotcapsule.", "mmpp."};
+
+	private static boolean isPhoneApi(String name) {
+		for (String p : PHONE_APIS) if (name.startsWith(p)) return true;
+		return false;
+	}
+
 	private static final String TAG = AppClassLoader.class.getName();
 
 	private static AppClassLoader instance;
@@ -185,6 +193,16 @@ public class AppClassLoader extends DexClassLoader {
 			return loadedClass;
 		}
 
+		// 游典: the phone's own APIs (javax.microedition, Nokia's, Siemens'…) are the phone's, as on a real one: a
+		// game's own copy of one (冒险岛2大海啸 carries a 2003 emulator's com.nokia.mid.ui, whose DirectUtils.createImage
+		// makes no see-through images: black boxes round every sprite) is left alone when this runtime has it.
+		if (isPhoneApi(name)) {
+			try {
+				return getParent().loadClass(name);
+			} catch (ClassNotFoundException ignored) {
+				// not one this runtime has (an optional API the game brings itself): the game's own
+			}
+		}
 		try {
 			// Try to load the class from the URLs of this classloader
 			Class<?> localClass = findClass(name);
