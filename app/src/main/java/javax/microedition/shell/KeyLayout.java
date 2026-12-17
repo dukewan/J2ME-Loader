@@ -254,6 +254,21 @@ public final class KeyLayout {
 	}
 
 	/**
+	 * Games that draw upright on a [wide] canvas but take the arrows of a phone held on its side: the way to turn
+	 * them (as Canvas.youdianTurn), 0 none known. The picture can't tell, so they're listed by their manifest's
+	 * vendor and name; any other is the member's 方向键转向.
+	 */
+	public static int arrowsFound(File jar, boolean wide) throws java.io.IOException {
+		if (!wide) return 0;
+		try (java.util.jar.JarFile z = new java.util.jar.JarFile(jar, false)) {
+			java.util.jar.Manifest m = z.getManifest();
+			if (m == null) return 0;
+			String who = m.getMainAttributes().getValue("MIDlet-Vendor") + "/" + m.getMainAttributes().getValue("MIDlet-Name");
+			return who.equals("MIG/西游记") ? 1 : 0; // 西游记白金珍藏版 横屏: 下 walked right (the owner, 12-16)
+		}
+	}
+
+	/**
 	 * Whether [jar] takes the soft keys as Motorola's codes (-21 / -22) and not as Nokia's (-6 / -7), which
 	 * the runtime sends: 命令与征服4 has Nokia's arrows with Motorola's soft keys, and stood at its first
 	 * question. Told by the numbers the game compares with: both of the first in the classes that take

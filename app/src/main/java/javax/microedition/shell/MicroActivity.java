@@ -200,7 +200,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (!resting) javax.microedition.media.MasterVolume.set(v);
 	}
 
-	/** What the player's menu shows of the game's own settings: "turn" 0–2, "size" w×h, "auto" 1/0, "dpad" 1 numbers, "soft" 0–2. */
+	/** What the player's menu shows of the game's own settings: "turn" 0–2, "size" w×h, "auto" 1/0, "dpad" 1 numbers, "soft" 0–2, "arrows" 0–3. */
 	public String setting(String name) {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
 		if (p == null) return "";
@@ -209,6 +209,7 @@ public class MicroActivity extends ContextThemeWrapper {
 			case "size": return p.screenWidth + "×" + p.screenHeight;
 			case "dpad": return p.youdianNumbers ? "1" : "0";
 			case "soft": return String.valueOf(p.youdianSoft);
+			case "arrows": return String.valueOf(p.youdianArrows);
 			default: return "";
 		}
 	}
@@ -224,6 +225,7 @@ public class MicroActivity extends ContextThemeWrapper {
 					break;
 				case "dpad": p.youdianNumbers = value.equals("1"); break;
 				case "soft": p.youdianSoft = Integer.parseInt(value); break;
+				case "arrows": p.youdianArrows = Integer.parseInt(value); break;
 				case "size":
 					if (value.isEmpty()) {
 						knownSize(p);
@@ -636,7 +638,16 @@ public class MicroActivity extends ContextThemeWrapper {
 			}
 			changed = true;
 		}
-		params.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), params.youdianKeys), params.youdianTurn);
+		if (params.youdianArrowsFound == 0) {
+			int found = 0;
+			try {
+				found = KeyLayout.arrowsFound(YoudianInstaller.jarOf(rom), params.screenWidth > params.screenHeight);
+			} catch (Throwable ignored) {
+			}
+			params.youdianArrowsFound = found + 1;
+			changed = true;
+		}
+		params.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), params.youdianKeys), params.arrowTurn());
 		if (changed) {
 			//noinspection ResultOfMethodCallIgnored
 			dir.mkdirs();
@@ -709,10 +720,10 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	/** The buttons and the soft keys' codes as [p] and the member's own layout have them, from now on. */
 	private void applyKeys(ProfileModel p) {
-		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
+		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.arrowTurn());
 		KeyMapper.setKeyMapping(p);
-		turnNow = p.youdianTurn;
-		phoneKeys = KeyLayout.forPlayer(p.youdianNumbers, p.youdianTurn);
+		turnNow = p.arrowTurn();
+		phoneKeys = KeyLayout.forPlayer(p.youdianNumbers, p.arrowTurn());
 		KeyMapper.setMotorolaSoft((p.youdianSoft == 0 ? p.youdianSoftFound : p.youdianSoft) == 2);
 	}
 
@@ -1131,7 +1142,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
 		if (p == null) return;
 		change.on(p);
-		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.youdianTurn);
+		p.keyMappings = KeyLayout.table(KeyLayout.effective(allGamesKeys(), p.youdianKeys), p.arrowTurn());
 		ProfilesManager.saveConfig(p);
 		releaseKeys();
 		applyKeys(p);

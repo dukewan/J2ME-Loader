@@ -119,6 +119,20 @@ public class ProfileModel {
 	@SerializedName("YoudianTurnKnown")
 	public boolean youdianTurnKnown;
 
+	/** 游典's 方向键转向: 0 by itself ({@link #youdianArrowsFound}, else with the picture), 1 not, 2 / 3 turned left / right. */
+	@SerializedName("YoudianArrows")
+	public int youdianArrows;
+
+	/** KeyLayout.arrowsFound of the game: 0 not looked yet, 1 nothing known, 2 / 3 its arrows lie turned left / right. */
+	@SerializedName("YoudianArrowsFound")
+	public int youdianArrowsFound;
+
+	/** The way the arrows are turned (as {@link #youdianTurn}): the picture's, unless the game or the member has them another. */
+	public int arrowTurn() {
+		if (youdianArrows > 0) return youdianArrows - 1;
+		return youdianArrowsFound > 1 ? youdianArrowsFound - 1 : youdianTurn;
+	}
+
 	/** The line of what the buttons press was shown on the game's first run. */
 	@SerializedName("YoudianKeysShown")
 	public boolean youdianKeysShown;
