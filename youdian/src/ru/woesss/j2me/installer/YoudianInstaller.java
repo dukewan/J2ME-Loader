@@ -48,7 +48,8 @@ public final class YoudianInstaller {
 	}
 
 	private static String stamp(File jar) {
-		return jar.getAbsolutePath() + "\n" + jar.length() + "\n" + jar.lastModified() + "\n" + Config.RUNTIME_STAMP;
+		return jar.getAbsolutePath() + "\n" + jar.length() + "\n" + jar.lastModified() + "\n" + Config.RUNTIME_STAMP
+				+ "." + javax.microedition.shell.freeze.Freezer.AGAIN;
 	}
 
 	/** Whether converted/<key> is the current [rom] already. */

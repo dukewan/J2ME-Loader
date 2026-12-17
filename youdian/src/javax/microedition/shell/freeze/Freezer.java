@@ -58,6 +58,8 @@ import java.util.Set;
 public final class Freezer implements Opcodes {
 	/** Part of every state: one from another version's rewriting doesn't fit. */
 	public static final int VERSION = 1;
+	/** Goes up when games are to be converted again and their states still fit (a method more rewritten). */
+	public static final int AGAIN = 1;
 
 	private static final String THREAD = "java/lang/Thread";
 	private static final String GAME_THREAD = "javax/microedition/shell/freeze/GameThread";
@@ -210,7 +212,10 @@ public final class Freezer implements Opcodes {
 							why = "not understood: " + e;
 						}
 					}
-					if (why != null) left.add(id + ": " + why);
+					if (why != null) {
+						left.add(id + ": " + why);
+						unmoved(m);
+					}
 				}
 				swap(m);
 			}
@@ -225,6 +230,22 @@ public final class Freezer implements Opcodes {
 				if (!skip.add(e.getMethodName() + e.getDescriptor())) throw e;
 			}
 		}
+	}
+
+	/** A method left as it was says so by its lines: without any, Android gives an instruction's place in the method
+	 *  for its line, and one far enough down read as a call it can leave at ({@link Freeze#SITE}). */
+	private static void unmoved(MethodNode m) {
+		if (m.instructions.size() == 0) return;
+		LabelNode top = new LabelNode();
+		m.instructions.insert(new LineNumberNode(1, top));
+		m.instructions.insert(top);
+	}
+
+	/** What can't throw: an exception's range of a lock's often runs past the letting go, over the jump out. */
+	private static boolean quiet(int op) {
+		return op < 0 || op <= DCONST_1 || op == BIPUSH || op == SIPUSH || (op >= ILOAD && op <= ALOAD) || (op >= ISTORE && op <= ASTORE)
+				|| (op >= POP && op <= SWAP) || op == IINC || (op >= IFEQ && op <= GOTO) || op == TABLESWITCH || op == LOOKUPSWITCH
+				|| (op >= IRETURN && op <= RETURN) || op == IFNULL || op == IFNONNULL;
 	}
 
 	private static String type(String desc) {
@@ -324,7 +345,7 @@ public final class Freezer implements Opcodes {
 			@Override
 			protected boolean newControlFlowExceptionEdge(int at, TryCatchBlockNode block) {
 				int op = m.instructions.get(at).getOpcode();
-				if (op == MONITORENTER || op == MONITOREXIT) return false;
+				if (op == MONITORENTER || op == MONITOREXIT || quiet(op)) return false;
 				for (TryCatchBlockNode b : m.tryCatchBlocks) {
 					if (b == block) return true;
 					if (b.type == null && m.instructions.indexOf(b.start) <= at && at < m.instructions.indexOf(b.end)) return false;
