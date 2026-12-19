@@ -92,6 +92,14 @@ public class AndroidMethodVisitor extends MethodVisitor {
 					return;
 				}
 				break;
+			case "ru/woesss/j2me/installer/SpeedControl":
+				// 游典: a jar another J2ME Loader's 变速 converter rewrote has its Thread.sleep calls as
+				// SpeedControl.sleep: Thread.sleep again, so 即时存档 (Freezer) sees them as the waits they are.
+				if (opcode == INVOKESTATIC && name.equals("sleep") && (desc.equals("(J)V") || desc.equals("(JI)V"))) {
+					mv.visitMethodInsn(INVOKESTATIC, "java/lang/Thread", name, desc, false);
+					return;
+				}
+				break;
 			case "java/lang/Thread":
 				if (name.equals("yield")) {
 					mv.visitLdcInsn(1L);

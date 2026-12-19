@@ -671,6 +671,9 @@ public class MicroActivity extends ContextThemeWrapper {
 		if (size[0] < size[1] && (wide || rom.getName().contains("横屏"))) size = new int[]{size[1], size[0]};
 		params.screenWidth = size[0];
 		params.screenHeight = size[1];
+		// In 分享日志 (the App keeps YoudianJ2me lines): a game shown in part says here what size it was given and why.
+		Log.e(TAG, "size: " + size[0] + "x" + size[1] + (params.youdianSizeAuto ? " (not said: probe on first run)" : " (manifest / name)")
+				+ (wide ? ", landscape manifest" : ""));
 	}
 
 	private boolean landscapeManifest() {
@@ -760,6 +763,8 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private void launch(String clazz) {
 		ProfileModel p = ProfilesManager.loadConfig(new File(Config.getConfigsDir(), key));
+		if (p != null) Log.e(TAG, "launch " + rom.getName() + ": canvas " + p.screenWidth + "x" + p.screenHeight
+				+ (p.youdianSizeAuto ? " (probe)" : "") + ", turn " + p.youdianTurn);
 		if (p != null && p.youdianSizeAuto) startProbe();
 		if (inPlayer && p != null && !p.youdianTurnKnown && p.youdianTurn == 0 && p.screenWidth < p.screenHeight) {
 			SizeProbe.startTurn();

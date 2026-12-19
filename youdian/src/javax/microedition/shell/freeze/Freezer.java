@@ -59,7 +59,7 @@ public final class Freezer implements Opcodes {
 	/** Part of every state: one from another version's rewriting doesn't fit. */
 	public static final int VERSION = 1;
 	/** Goes up when games are to be converted again and their states still fit (a method more rewritten). */
-	public static final int AGAIN = 1;
+	public static final int AGAIN = 2; // 2: SpeedControl.sleep (变速 jars) as Thread.sleep
 
 	private static final String THREAD = "java/lang/Thread";
 	private static final String GAME_THREAD = "javax/microedition/shell/freeze/GameThread";

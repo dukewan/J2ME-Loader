@@ -7,7 +7,9 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.GETSTATIC;
 import static org.objectweb.asm.Opcodes.IAND;
 import static org.objectweb.asm.Opcodes.ICONST_1;
+import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IRETURN;
+import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V1_5;
 
 import org.junit.Test;
@@ -51,6 +53,37 @@ public class AndroidMethodVisitorTest {
 		assertEquals(
 				Arrays.asList(IRETURN),
 				instructionOpcodes(transformed, "asInt", "()I"));
+	}
+
+	@Test
+	public void speedControlSleepOfASpeedHackedJarIsThreadSleep() {
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		writer.visit(V1_5, ACC_PUBLIC, FIXTURE_NAME, null, "java/lang/Object", null);
+		MethodVisitor m = writer.visitMethod(ACC_PUBLIC | ACC_STATIC, "tick", "()V", null, null);
+		m.visitCode();
+		m.visitLdcInsn(50L);
+		m.visitMethodInsn(INVOKESTATIC, "ru/woesss/j2me/installer/SpeedControl", "sleep", "(J)V", false);
+		m.visitLdcInsn(50L);
+		m.visitInsn(ICONST_1);
+		m.visitMethodInsn(INVOKESTATIC, "ru/woesss/j2me/installer/SpeedControl", "sleep", "(JI)V", false);
+		m.visitInsn(RETURN);
+		m.visitMaxs(0, 0);
+		m.visitEnd();
+		writer.visitEnd();
+
+		List<String> calls = new ArrayList<>();
+		new ClassReader(transform(writer.toByteArray())).accept(new ClassVisitor(ASM9) {
+			@Override
+			public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+				return new MethodVisitor(ASM9) {
+					@Override
+					public void visitMethodInsn(int opcode, String owner, String n, String d, boolean itf) {
+						calls.add(owner + "." + n + d);
+					}
+				};
+			}
+		}, 0);
+		assertEquals(Arrays.asList("java/lang/Thread.sleep(J)V", "java/lang/Thread.sleep(JI)V"), calls);
 	}
 
 	private static void assertBooleanValue(Field field, Method method, short value, boolean expected) throws Exception {
