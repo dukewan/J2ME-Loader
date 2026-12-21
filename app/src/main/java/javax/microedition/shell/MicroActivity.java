@@ -269,6 +269,7 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private volatile int turnNow;
 	private boolean touching;
+	/** For the player, once: "turned" (the picture was stood up), "resized" (a new size kept: open the game again). */
 	private String note;
 
 	/** Something to say to the member, once: "turned" — the picture was found lying down and stood up. */
@@ -807,12 +808,9 @@ public class MicroActivity extends ContextThemeWrapper {
 		}
 		ProfilesManager.saveConfig(p);
 		if (change && inPlayer) {
-			// Told by how the game draws, whatever the canvas: the canvas to it at once.
-			Displayable.setVirtualSize(d[0], d[1]);
-			if (shown != null) {
-				shown.refreshLook();
-				shown.sizeChanged();
-			}
+			// Kept, and the player opens the game again at it ("resized"): the canvas changed under a running
+			// game left it black (铁甲战魂4 keeps the screen's Graphics it was first given, and drew on the old one).
+			note = "resized";
 			return;
 		}
 		if (change) {
