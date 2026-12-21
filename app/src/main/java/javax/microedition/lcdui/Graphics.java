@@ -395,6 +395,16 @@ public class Graphics implements
 		if (translateX == 0 && translateY == 0) SizeProbe.hit(w, h);
 	}
 
+	/**
+	 * 游典: drawRegion of a whole picture of the game's own (its back buffer) at the screen's 0, 0, as w × h
+	 * once turned: 铁甲战魂4 (E62, 320 × 240) draws all into an Image of its size and puts it up so, and
+	 * on a 240 × 320 canvas its size went unseen. Only the whole picture: a sprite sheet's corner is no screen.
+	 */
+	private void probeWhole(Image src, int x, int y, int width, int height, int w, int h) {
+		if (!SizeProbe.isActive() || !this.image.screen || src.screen) return;
+		if (x == 0 && y == 0 && width == src.getWidth() && height == src.getHeight()) probe(w, h);
+	}
+
 	public void drawSubstring(String str, int offset, int len, int x, int y, int anchor) {
 		Paint paint = font.paint;
 		if ((anchor & Graphics.RIGHT) != 0) {
@@ -449,6 +459,7 @@ public class Graphics implements
 					dy = y_dst;
 				}
 
+				if (dx == 0 && dy == 0) probeWhole(image, x_src, y_src, width, height, width, height);
 				dstR.set(dx, dy, dx + width, dy + height);
 				canvas.drawBitmap(image.getBitmap(), srcR, dstR, null);
 				return;
@@ -499,6 +510,7 @@ public class Graphics implements
 			dy = y_dst;
 		}
 
+		if (dx == 0 && dy == 0) probeWhole(image, x_src, y_src, width, height, Math.round(dstR.width()), Math.round(dstR.height()));
 		matrix.postTranslate(Math.round(dx - dstR.left), Math.round(dy - dstR.top));
 		dstR.set(0, 0, width, height);
 
