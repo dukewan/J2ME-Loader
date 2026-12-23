@@ -87,6 +87,10 @@ public class ProfileModel {
 	@SerializedName("YoudianSizeAuto")
 	public boolean youdianSizeAuto;
 
+	/** 游典: whether the game is one of a screen lying down has been looked at (SizeGuess), or the member chose the size. */
+	@SerializedName("YoudianSizeLooked")
+	public boolean youdianSizeLooked;
+
 	/** 游典's 画面: 0 高清 (edges smoothed), 1 像素 (sharp, fills the screen), 2 整数倍 (whole multiples). */
 	@SerializedName("YoudianLook")
 	public int youdianLook;

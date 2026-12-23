@@ -118,6 +118,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private String appName;
 	private String appPath;
 	private File rom;
+	private File saves;
 	private String key;
 	/** Where 手机壳 mask packs are: the store's folder and youdian/masks. */
 	private java.util.ArrayList<String> maskDirs;
@@ -234,6 +235,7 @@ public class MicroActivity extends ContextThemeWrapper {
 						p.screenWidth = Integer.parseInt(wh[0]);
 						p.screenHeight = Integer.parseInt(wh[1]);
 						p.youdianSizeAuto = false;
+						p.youdianSizeLooked = true;
 					}
 					break; // from the next time it's opened: one changed under a running game left many of them black
 				default:
@@ -269,7 +271,8 @@ public class MicroActivity extends ContextThemeWrapper {
 
 	private volatile int turnNow;
 	private boolean touching;
-	/** For the player, once: "turned" (the picture was stood up), "resized" (a new size kept: open the game again). */
+	/** For the player, once: "turned" (the picture was stood up), "resized" (a new size kept: open the game again), "wide" (a
+	 *  320 × 240 game kept at 240 × 320 for its 即时存档). */
 	private String note;
 
 	/** Something to say to the member, once: "turned" — the picture was found lying down and stood up. */
@@ -532,6 +535,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		maskDirs = extras.getStringArrayList("maskDirs");
 		appName = extras.getString("title", rom.getName());
 		Config.init(extras.getString("work"), extras.getString("saves"));
+		saves = extras.getString("saves") == null ? null : new File(extras.getString("saves"));
 		appPath = Config.getAppDir() + key;
 
 		host.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -629,6 +633,22 @@ public class MicroActivity extends ContextThemeWrapper {
 			params.fpsLimit = 0;
 			knownSize(params);
 			changed = true;
+		} else if (!params.youdianSizeLooked) {
+			// Opened before the look into its code was there: at 240 × 320, a lying game cut off or black.
+			params.youdianSizeLooked = true;
+			changed = true;
+			int lying = params.screenWidth == 240 && params.screenHeight == 320 && params.youdianTurn == 0
+					? SizeGuess.landscape(rom) : SizeGuess.NO;
+			if (lying != SizeGuess.NO) {
+				if (hasStates()) {
+					note = "wide"; // its 即时存档 are of this size and couldn't be read at another: said, and left to the member
+				} else {
+					params.screenWidth = 320;
+					params.screenHeight = 240;
+					params.youdianSizeAuto = lying == SizeGuess.PERHAPS;
+					Log.e(TAG, "size: 320x240 (its code), was 240x320");
+				}
+			}
 		}
 		if (params.youdianSoftFound == 0) {
 			try {
@@ -664,6 +684,17 @@ public class MicroActivity extends ContextThemeWrapper {
 		int[] size = sizeFromManifest();
 		if (size == null) size = sizeFromName(rom.getName());
 		if (size == null && rom.getParentFile() != null) size = sizeFromName(rom.getParentFile().getName());
+		params.youdianSizeLooked = true;
+		if (size == null && !landscapeManifest()) {
+			int lying = SizeGuess.landscape(rom);
+			if (lying != SizeGuess.NO) {
+				params.screenWidth = 320;
+				params.screenHeight = 240;
+				params.youdianSizeAuto = lying == SizeGuess.PERHAPS;
+				Log.e(TAG, "size: 320x240 (its code)" + (params.youdianSizeAuto ? ", probe on first run" : ""));
+				return;
+			}
+		}
 		params.youdianSizeAuto = size == null;
 		// A landscape game: by its manifest (a 640 × 360 touch phone's, whose file name may still say
 		// 360×640: 异世邪君), or by its name.
@@ -675,6 +706,18 @@ public class MicroActivity extends ContextThemeWrapper {
 		// In 分享日志 (the App keeps YoudianJ2me lines): a game shown in part says here what size it was given and why.
 		Log.e(TAG, "size: " + size[0] + "x" + size[1] + (params.youdianSizeAuto ? " (not said: probe on first run)" : " (manifest / name)")
 				+ (wide ? ", landscape manifest" : ""));
+	}
+
+	/** 即时存档 or a 上次退出 of this game, beside its RMS folder ("<name>.state0", "<name>.auto.state"). */
+	private boolean hasStates() {
+		String base = rom.getName().replaceFirst("\\.[^.]*$", "");
+		File[] all = saves == null ? null : saves.listFiles();
+		if (all == null) return false;
+		for (File f : all) {
+			String n = f.getName();
+			if (n.startsWith(base + ".auto.state") || n.matches(java.util.regex.Pattern.quote(base) + "\\.state[0-9]*")) return true;
+		}
+		return false;
 	}
 
 	private boolean landscapeManifest() {
