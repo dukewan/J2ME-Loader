@@ -74,7 +74,8 @@ final class SizeGuess {
 
 	static int of(int wide, int tall, int small) {
 		if (wide >= 2 && wide >= 2 * tall + 1) return SURE;
-		return wide == 1 && tall == 0 && small == 0 ? PERHAPS : NO;
+		// (More often lying down than upright, with both in it — SplitSecond, 2 to 1: 「Orientation not supported」 upright.)
+		return wide > tall && small == 0 ? PERHAPS : NO;
 	}
 
 	private void size(int w, int h, boolean phone176) {
