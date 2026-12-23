@@ -91,6 +91,10 @@ public class ProfileModel {
 	@SerializedName("YoudianSizeLooked")
 	public boolean youdianSizeLooked;
 
+	/** 游典: that it looks like a 320 × 240 game, kept at 240 × 320 for its 即时存档, has been said. */
+	@SerializedName("YoudianWideSaid")
+	public boolean youdianWideSaid;
+
 	/** 游典's 画面: 0 高清 (edges smoothed), 1 像素 (sharp, fills the screen), 2 整数倍 (whole multiples). */
 	@SerializedName("YoudianLook")
 	public int youdianLook;

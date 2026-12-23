@@ -119,6 +119,8 @@ public class MicroActivity extends ContextThemeWrapper {
 	private String appPath;
 	private File rom;
 	private File saves;
+	/** 重新开始: opened from the start, its 上次退出 not gone back to. */
+	private boolean fresh;
 	private String key;
 	/** Where 手机壳 mask packs are: the store's folder and youdian/masks. */
 	private java.util.ArrayList<String> maskDirs;
@@ -272,7 +274,7 @@ public class MicroActivity extends ContextThemeWrapper {
 	private volatile int turnNow;
 	private boolean touching;
 	/** For the player, once: "turned" (the picture was stood up), "resized" (a new size kept: open the game again), "wide" (a
-	 *  320 × 240 game kept at 240 × 320 for its 即时存档). */
+	 *  320 × 240 game kept at 240 × 320 for its 上次退出) and "wide, saves" (for its 即时存档). */
 	private String note;
 
 	/** Something to say to the member, once: "turned" — the picture was found lying down and stood up. */
@@ -535,6 +537,7 @@ public class MicroActivity extends ContextThemeWrapper {
 		maskDirs = extras.getStringArrayList("maskDirs");
 		appName = extras.getString("title", rom.getName());
 		Config.init(extras.getString("work"), extras.getString("saves"));
+		fresh = extras.getBoolean("fresh");
 		saves = extras.getString("saves") == null ? null : new File(extras.getString("saves"));
 		appPath = Config.getAppDir() + key;
 
@@ -635,14 +638,21 @@ public class MicroActivity extends ContextThemeWrapper {
 			changed = true;
 		} else if (!params.youdianSizeLooked) {
 			// Opened before the look into its code was there: at 240 × 320, a lying game cut off or black.
-			params.youdianSizeLooked = true;
-			changed = true;
 			int lying = params.screenWidth == 240 && params.screenHeight == 320 && params.youdianTurn == 0
 					? SizeGuess.landscape(rom) : SizeGuess.NO;
-			if (lying != SizeGuess.NO) {
-				if (hasStates()) {
-					note = "wide"; // its 即时存档 are of this size and couldn't be read at another: said, and left to the member
-				} else {
+			int kept = lying != SizeGuess.NO ? states() : 0;
+			if (kept > 0) {
+				// Its 即时存档 are of this size and can't be read at another: kept, and said once. Looked at again
+				// each time, for 重新开始 (its 上次退出 left behind) or the states gone.
+				if (!params.youdianWideSaid) {
+					params.youdianWideSaid = true;
+					changed = true;
+					note = kept == 2 ? "wide, saves" : "wide";
+				}
+			} else {
+				params.youdianSizeLooked = true;
+				changed = true;
+				if (lying != SizeGuess.NO) {
 					params.screenWidth = 320;
 					params.screenHeight = 240;
 					params.youdianSizeAuto = lying == SizeGuess.PERHAPS;
@@ -708,16 +718,18 @@ public class MicroActivity extends ContextThemeWrapper {
 				+ (wide ? ", landscape manifest" : ""));
 	}
 
-	/** 即时存档 or a 上次退出 of this game, beside its RMS folder ("<name>.state0", "<name>.auto.state"). */
-	private boolean hasStates() {
-		String base = rom.getName().replaceFirst("\\.[^.]*$", "");
+	/** What is kept of this game beside its RMS folder: 2 a 即时存档 ("<key>.state0"), 1 a 上次退出 only
+	 *  ("<key>.auto.state"; not counted when it's opened from the start), 0 nothing. */
+	private int states() {
 		File[] all = saves == null ? null : saves.listFiles();
-		if (all == null) return false;
+		if (all == null) return 0;
+		int kept = 0;
 		for (File f : all) {
 			String n = f.getName();
-			if (n.startsWith(base + ".auto.state") || n.matches(java.util.regex.Pattern.quote(base) + "\\.state[0-9]*")) return true;
+			if (n.matches(java.util.regex.Pattern.quote(key) + "\\.state[0-9]*")) return 2;
+			if (!fresh && n.equals(key + ".auto.state")) kept = 1;
 		}
-		return false;
+		return kept;
 	}
 
 	private boolean landscapeManifest() {
