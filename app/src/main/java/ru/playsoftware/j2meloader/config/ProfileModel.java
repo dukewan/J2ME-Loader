@@ -88,7 +88,7 @@ public class ProfileModel {
 	public boolean youdianSizeAuto;
 
 	/** 游典: whether the game is one of a screen lying down has been looked at (SizeGuess), or the member chose the size. */
-	@SerializedName("YoudianSizeLooked")
+	@SerializedName("YoudianCodeLooked")
 	public boolean youdianSizeLooked;
 
 	/** 游典: that it looks like a 320 × 240 game, kept at 240 × 320 for its 即时存档, has been said. */
